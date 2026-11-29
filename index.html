@@ -144,6 +144,7 @@
   <script>
     const API = window.location.origin + '/api';
     const HIST_LIMIT = 20;
+    const LATIDO_MAX_MIN = 35;
     let histOffset = 0;
     let histAbierto = false;
 
@@ -208,7 +209,7 @@
       const latTxt = document.getElementById('latidoTxt');
       if (e.ultimaEjecucion) {
         const min = (Date.now() - new Date(e.ultimaEjecucion).getTime()) / 60000;
-        if (min <= 20) { lat.className = 'latido on'; latTxt.textContent = 'Trabajando · última ejecución ' + hace(e.ultimaEjecucion); }
+        if (min <= LATIDO_MAX_MIN) { lat.className = 'latido on'; latTxt.textContent = 'Trabajando · última ejecución ' + hace(e.ultimaEjecucion); }
         else { lat.className = 'latido'; latTxt.textContent = 'Sin ejecutar ' + hace(e.ultimaEjecucion) + ' (revisá el cron)'; }
       } else {
         lat.className = 'latido'; latTxt.textContent = 'Todavía no ejecutó ningún ciclo';
