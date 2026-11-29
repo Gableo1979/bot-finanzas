@@ -21,7 +21,7 @@ class BotService:
         self.settings = settings
         self.database = database
         self.exchange = BinanceSpotTestnet(settings)
-        self.scanner = MarketScanner(settings)
+        self.scanner = MarketScanner(settings, database)
         self.strategy = TriangularStrategy(settings.estimated_cost_rate)
         self.status = database.get_state("status", "stopped")
         self.emergency_stop = database.get_state("emergency_stop", False)
