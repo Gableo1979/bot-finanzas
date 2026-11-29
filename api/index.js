@@ -1,5 +1,5 @@
 const { TradingEngine, DEFAULT_CONFIG } = require('./trade');
-const { getBtcUsdPrice, getUsdtUsdPrice } = require('./prices');
+const { getBtcUsdPrice, getUsdtUsdPrice, getBtcHistory } = require('./prices');
 
 const config = {
   initialBalanceArs: parseInt(process.env.INITIAL_BALANCE_ARS || '50000'),
@@ -13,174 +13,185 @@ const config = {
   positionSizePct: parseFloat(process.env.POSITION_SIZE_PCT || '0.25'),
 };
 
-let engine;
+const KV_URL = process.env.KV_REST_API_URL || process.env.VERCEL_KV_REST_API_URL || '';
+const KV_TOKEN = process.env.KV_REST_API_TOKEN || process.env.VERCEL_KV_REST_API_TOKEN || '';
+const KV_ENABLED = Boolean(KV_URL && KV_TOKEN);
 
-try {
-  const storedState = loadFromKV('engine_state');
-  if (storedState) {
-    engine = new TradingEngine({ ...DEFAULT_CONFIG, initialBalanceArs: config.initialBalanceArs });
-    engine.balanceArs = storedState.balanceArs || config.initialBalanceArs;
-    engine.balanceUsdt = storedState.balanceUsdt || 0;
-    engine.capitalInvertido = storedState.capitalInvertido || 0;
-    engine.gananciasNetasRealizadas = storedState.gananciasNetasRealizadas || 0;
-    engine.reservaGanancias = storedState.reservaGanancias || 0;
-    engine.perdidasDiariasAcumuladas = storedState.perdidasDiariasAcumuladas || 0;
-    engine.posicionesAbiertas = storedState.posicionesAbiertas || [];
-    engine.historialOperaciones = storedState.historialOperaciones || [];
-    engine.ultimaFecha = storedState.ultimaFecha;
-    engine.estado = storedState.estado || 'activo';
-  } else {
-    engine = new TradingEngine({ ...DEFAULT_CONFIG, initialBalanceArs: config.initialBalanceArs });
-    engine.estado = 'activo';
+async function kvGet(key) {
+  if (!KV_ENABLED) return null;
+  try {
+    const res = await fetch(`${KV_URL}/get/${key}`, {
+      headers: { Authorization: `Bearer ${KV_TOKEN}` },
+    });
+    const data = await res.json();
+    return data.result ? JSON.parse(data.result) : null;
+  } catch (e) {
+    console.error('kvGet error:', e.message);
+    return null;
   }
-} catch (e) {
-  console.error('Error loading state from KV:', e.message);
-  engine = new TradingEngine({ ...DEFAULT_CONFIG, initialBalanceArs: config.initialBalanceArs });
-  engine.estado = 'activo';
 }
 
-async function saveToKV(key, data) {
-  console.log('[KV] Guardando', key, ':', JSON.stringify(data).substring(0, 200));
-  // Vercel: return await kv.set(key, JSON.stringify(data));
-  // Local: no persiste entre invocaciones
+async function kvSet(key, value) {
+  if (!KV_ENABLED) return;
+  try {
+    await fetch(`${KV_URL}/set/${key}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${KV_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(value),
+    });
+  } catch (e) {
+    console.error('kvSet error:', e.message);
+  }
 }
 
-async function loadFromKV(key) {
-  // Vercel: return JSON.parse(await kv.get(key));
-  // Local: null
-  return null;
+async function loadEngine() {
+  const state = await kvGet('bot_state');
+  if (state) return TradingEngine.deserialize(state, config);
+  return new TradingEngine(config);
 }
 
-// Endpoint principal - Vercel serverless function
+async function saveEngine(engine) {
+  await kvSet('bot_state', engine.serialize());
+}
+
+function promedio(arr) {
+  if (!arr || arr.length === 0) return 0;
+  return arr.reduce((a, b) => a + b, 0) / arr.length;
+}
+
+// Estrategia explicable basada en promedios móviles reales de las últimas 24h
+function tomarDecision(engine, precios) {
+  const n = precios.length;
+  if (n < 6) return { decision: 'no_operar', razon: 'datos_insuficientes' };
+
+  const longMA = promedio(precios);
+  const shortMA = promedio(precios.slice(-6));
+  const tendencia = (shortMA - longMA) / longMA;
+
+  const tienePosiciones = engine.posicionesAbiertas.length > 0;
+
+  if (!tienePosiciones && tendencia > 0.005) {
+    return {
+      decision: 'comprar',
+      razon: `tendencia_alcista (${(tendencia * 100).toFixed(2)}%)`,
+      shortMA,
+      longMA,
+    };
+  }
+  if (tienePosiciones && tendencia < -0.005) {
+    return {
+      decision: 'vender',
+      razon: `tendencia_bajista (${(tendencia * 100).toFixed(2)}%)`,
+      shortMA,
+      longMA,
+    };
+  }
+  return {
+    decision: 'no_operar',
+    razon: `sin_señal (tendencia ${(tendencia * 100).toFixed(2)}%)`,
+    shortMA,
+    longMA,
+  };
+}
+
+async function ejecutarCiclo(engine) {
+  const [btcUsd, usdtUsd, precios] = await Promise.all([
+    getBtcUsdPrice(),
+    getUsdtUsdPrice(),
+    getBtcHistory(1),
+  ]);
+
+  if (btcUsd === null || !precios) {
+    return { exito: false, error: 'no_precios', estado: engine.getEstado() };
+  }
+
+  const decision = tomarDecision(engine, precios);
+  let operacion = null;
+
+  if (decision.decision === 'comprar') {
+    const monto = Math.floor(engine.capitalDisponible * engine.config.positionSizePct);
+    if (monto >= engine.config.minOrderArs) {
+      operacion = await engine.ejecutarCompra('BTC/USDT', btcUsd, monto);
+    } else {
+      decision.razon += ' | monto_bajo_minimo';
+    }
+  } else if (decision.decision === 'vender') {
+    const pos = engine.posicionesAbiertas[0];
+    if (pos) {
+      operacion = await engine.ejecutarVenta('BTC/USDT', btcUsd, pos.cantidadUsdt);
+    }
+  }
+
+  return {
+    exito: true,
+    precioBtcUsd: btcUsd,
+    precioUsdtUsd: usdtUsd,
+    decision: decision.decision,
+    razon: decision.razon,
+    operacion,
+    estado: engine.getEstado(),
+  };
+}
+
 async function handler(request, response) {
   try {
-    const action = request.query.action || 'estado';
-
-    if (action === 'estado') {
-      return response.json({
-        exito: true,
-        precioBtcUsd: engine.getEstado().saldoDisponibleArs, // placeholder
-        precioUsdtUsd: 1,
-        estado: engine.getEstado(),
-      });
-    }
+    const action = (request.query && request.query.action) || 'estado';
+    const engine = await loadEngine();
 
     if (action === 'ejecutar') {
-      // Ejecutar un ciclo del bot
-      const [btcUsd, usdtUsd] = await Promise.all([
-        getBtcUsdPrice(),
-        getUsdtUsdPrice(),
-      ]);
-
-      if (btcUsd === null) {
-        return response.status(500).json({
-          exito: false,
-          error: 'No se pudieron obtener precios de mercado',
-        });
-      }
-
-      // Ejecutar análisis
-      const decision = engine.analizarYOperar(btcUsd, 
-        engine.posicionesAbiertas.length > 0 ? engine.posicionesAbiertas[0].precioCompraUsd : btcUsd);
-
-      // Ejecutar operación si hay señal
-      if (decision.decision === 'comprar' && decision.montoSugerido) {
-        const resultado = await engine.ejecutarCompra(
-          'BTC/USDT', btcUsd, decision.montoSugerido
-        );
-        await saveToKV('engine_state', engine.getEstado());
-        return response.json({
-          exito: true,
-          tipo: 'compra',
-          precioBtcUsd: btcUsd,
-          precioUsdtUsd: usdtUsd,
-          decision: 'compra_ejecutada',
-          estado: engine.getEstado(),
-          resultado: resultado,
-        });
-      }
-
-      if (decision.decision === 'vender' && decision.cantidad) {
-        const posicion = engine.posicionesAbiertas.find(
-          p => p.cantidadUsdt === decision.cantidad
-        );
-        if (posicion) {
-          const resultado = await engine.ejecutarVenta(
-            'BTC/USDT', btcUsd, decision.cantidad
-          );
-          await saveToKV('engine_state', engine.getEstado());
-          return response.json({
-            exito: true,
-            tipo: 'venta',
-            precioBtcUsD: btcUsd,
-            precioUsdtUsd: usdtUsd,
-            decision: 'venta_ejecutada',
-            estado: engine.getEstado(),
-            resultado: resultado,
-          });
-        }
-      }
-
-      // Sin operación esta vez
-      await saveToKV('engine_state', engine.getEstado());
-      return response.json({
-        exito: true,
-        decision: 'no_operar',
-        razon: decision.razon,
-        estado: engine.getEstado(),
-      });
-    }
-
-    if (action === 'reiniciar') {
-      engine = new TradingEngine({ ...DEFAULT_CONFIG, initialBalanceArs: config.initialBalanceArs });
-      engine.estado = 'activo';
-      await saveToKV('engine_state', engine.getEstado());
-      return response.json({ exito: true, mensaje: 'Bot reiniciado' });
+      const resultado = await ejecutarCiclo(engine);
+      await saveEngine(engine);
+      return response.status(200).json({ ...resultado, persistencia: KV_ENABLED });
     }
 
     if (action === 'pausar') {
       engine.estado = 'pausado';
-      await saveToKV('engine_state', engine.getEstado());
-      return response.json({ exito: true, mensaje: 'Bot pausado' });
+      await saveEngine(engine);
+      return response.status(200).json({ exito: true, mensaje: 'Bot pausado', estado: engine.getEstado(), persistencia: KV_ENABLED });
     }
 
     if (action === 'reanudar') {
       engine.estado = 'activo';
-      await saveToKV('engine_state', engine.getEstado());
-      return response.json({ exito: true, mensaje: 'Bot reanudado' });
+      await saveEngine(engine);
+      return response.status(200).json({ exito: true, mensaje: 'Bot reanudado', estado: engine.getEstado(), persistencia: KV_ENABLED });
+    }
+
+    if (action === 'detener') {
+      engine.estado = 'detenido';
+      await saveEngine(engine);
+      return response.status(200).json({ exito: true, mensaje: 'Bot detenido (posiciones conservadas)', estado: engine.getEstado(), persistencia: KV_ENABLED });
+    }
+
+    if (action === 'reiniciar') {
+      const fresh = new TradingEngine(config);
+      await saveEngine(fresh);
+      return response.status(200).json({ exito: true, mensaje: 'Bot reiniciado', estado: fresh.getEstado(), persistencia: KV_ENABLED });
     }
 
     if (action === 'configurar') {
-      const { values } = request.body || {};
-      if (values) {
-        if (values.initialBalanceArs !== undefined) {
-          engine.balanceArs = parseInt(values.initialBalanceArs);
-          engine.capitalInvertido = 0;
-          engine.capitalDisponible = parseInt(values.initialBalanceArs);
-        }
-        if (values.maxPositions !== undefined) {
-          engine.config.maxPositions = parseInt(values.maxPositions);
-        }
-        if (values.positionSizePct !== undefined) {
-          engine.config.positionSizePct = parseFloat(values.positionSizePct);
-        }
-        await saveToKV('engine_state', engine.getEstado());
-      }
-      return response.json({ exito: true, mensaje: 'Configuración actualizada', estado: engine.getEstado() });
+      const values = (request.body && request.body.values) || {};
+      if (values.maxPositions !== undefined) engine.config.maxPositions = parseInt(values.maxPositions);
+      if (values.positionSizePct !== undefined) engine.config.positionSizePct = parseFloat(values.positionSizePct);
+      if (values.reservePct !== undefined) engine.config.reservePct = parseFloat(values.reservePct);
+      if (values.maxInvestedPct !== undefined) engine.config.maxInvestedPct = parseFloat(values.maxInvestedPct);
+      await saveEngine(engine);
+      return response.status(200).json({ exito: true, mensaje: 'Configuración actualizada', estado: engine.getEstado(), persistencia: KV_ENABLED });
     }
 
-    // Default: retornar estado
-    return response.json({
+    // acción por defecto: estado
+    return response.status(200).json({
       exito: true,
       estado: engine.getEstado(),
+      persistencia: KV_ENABLED,
     });
   } catch (err) {
-    console.error('Error en ciclo de bot:', err);
-    return response.status(500).json({
-      exito: false,
-      error: err.message,
-    });
+    console.error('Error handler:', err);
+    return response.status(500).json({ exito: false, error: err.message });
   }
 }
 
-module.exports = { handler };
+module.exports = handler;
+module.exports.handler = handler;

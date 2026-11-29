@@ -29,6 +29,38 @@ class TradingEngine {
     this.estado = 'activo';
   }
 
+  serialize() {
+    return {
+      config: this.config,
+      balanceArs: this.balanceArs,
+      balanceUsdt: this.balanceUsdt,
+      capitalInvertido: this.capitalInvertido,
+      capitalDisponible: this.capitalDisponible,
+      gananciasNetasRealizadas: this.gananciasNetasRealizadas,
+      reservaGanancias: this.reservaGanancias,
+      perdidasDiariasAcumuladas: this.perdidasDiariasAcumuladas,
+      ultimaPerdidaDiaria: this.ultimaPerdidaDiaria,
+      posicionesAbiertas: this.posicionesAbiertas,
+      historialOperaciones: this.historialOperaciones,
+      ultimaFecha: this.ultimaFecha,
+      estado: this.estado,
+    };
+  }
+
+  static deserialize(obj, baseConfig = {}) {
+    const engine = new TradingEngine({ ...baseConfig, ...(obj.config || {}) });
+    const fields = [
+      'balanceArs', 'balanceUsdt', 'capitalInvertido', 'capitalDisponible',
+      'gananciasNetasRealizadas', 'reservaGanancias', 'perdidasDiariasAcumuladas',
+      'ultimaPerdidaDiaria', 'posicionesAbiertas', 'historialOperaciones',
+      'ultimaFecha', 'estado',
+    ];
+    for (const f of fields) {
+      if (obj[f] !== undefined) engine[f] = obj[f];
+    }
+    return engine;
+  }
+
   _checkOperar() {
     const razones = [];
     if (this.estado !== 'activo') razones.push('bot_pausado');
@@ -208,7 +240,10 @@ class TradingEngine {
       maxInvertidoPct: this.config.maxInvestedPct * 100,
       maxPosiciones: this.config.maxPositions,
       posicionesAbiertas: this.posicionesAbiertas.length,
-      ultimasOperaciones: this.historialOperaciones.slice(-5),
+      posiciones: this.posicionesAbiertas,
+      comisionesTotales: this.historialOperaciones.reduce((s, o) => s + (o.comision || 0), 0),
+      totalOperaciones: this.historialOperaciones.length,
+      ultimasOperaciones: this.historialOperaciones.slice(-8),
       fechaUltimaActualizacion: new Date().toISOString(),
     };
   }
