@@ -1,0 +1,12 @@
+{
+  "name": "bot-finanzas",
+  "version": "1.0.0",
+  "description": "Bot de trading financiero en simulated mode para criptomonedas",
+  "main": "api/index.js",
+  "scripts": {
+    "start": "node api/index.js"
+  },
+  "dependencies": {
+    "node-fetch": "^2.7.0"
+  }
+}

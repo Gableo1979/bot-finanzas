@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "builds": {
+    "api": "api/index.js",
+    "static": "public/index.html"
+  },
+  "routes": {
+    "/api/*": "api/index.js",
+    "/": "public/index.html",
+    "/(.*)": "public/index.html"
+  }
+}
