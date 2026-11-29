@@ -1,4 +1,4 @@
-const { getBtcUsdPrice, getUsdtUsdPrice } = require('./prices');
+const { normalizarOperacion } = require('./historial');
 
 const DEFAULT_CONFIG = {
   initialBalanceArs: 50000,
@@ -8,15 +8,49 @@ const DEFAULT_CONFIG = {
   maxDailyLossPct: 0.05,
   maxInvestedPct: 0.8,
   reservePct: 0.5,
-  maxPositions: 3,
+  maxPositions: 1,
   positionSizePct: 0.25,
 };
+
+function migrarPosicion(p = {}) {
+  return {
+    simbolo: p.simbolo || 'BTC/ARS',
+    precioCompraArs: p.precioCompraArs ?? p.precioCompraUsd ?? p.precio ?? 0,
+    precioCompraConSlippage: p.precioCompraConSlippage ?? 0,
+    cantidadBtc: p.cantidadBtc ?? p.cantidadUsdt ?? 0,
+    montoArs: p.montoArs ?? 0,
+    comision: p.comision ?? 0,
+    fecha: p.fecha || null,
+  };
+}
+
+function migrarOperacion(o = {}) {
+  const cantidadBtc = o.cantidadBtc ?? o.cantidadUsdt ?? 0;
+  const montoArs = o.montoArs ?? o.montoVentaNeto ?? 0;
+  const precioArs = o.precioArs ?? o.precioUsd ?? o.precio ?? 0;
+  const ganancia = o.gananciaArs ?? o.resultadoArs ?? null;
+  return {
+    tipo: o.tipo || '',
+    simbolo: o.simbolo || 'BTC/ARS',
+    fecha: o.fecha || null,
+    montoArs,
+    cantidadBtc,
+    precioArs,
+    precioConSlippage: o.precioConSlippage ?? o.precioConSlippageUsd ?? 0,
+    comision: o.comision ?? 0,
+    resultadoArs: ganancia,
+    gananciaArs: ganancia,
+    reservaAsignada: o.reservaAsignada ?? 0,
+    balanceDespues: o.balanceDespues ?? 0,
+  };
+}
 
 class TradingEngine {
   constructor(config = {}) {
     this.config = { ...DEFAULT_CONFIG, ...config };
+    this.config.maxPositions = 1;
     this.balanceArs = this.config.initialBalanceArs;
-    this.balanceUsdt = 0;
+    this.balanceBtc = 0;
     this.capitalInvertido = 0;
     this.capitalDisponible = this.config.initialBalanceArs;
     this.gananciasNetasRealizadas = 0;
@@ -42,7 +76,7 @@ class TradingEngine {
     return {
       config: this.config,
       balanceArs: this.balanceArs,
-      balanceUsdt: this.balanceUsdt,
+      balanceBtc: this.balanceBtc,
       capitalInvertido: this.capitalInvertido,
       capitalDisponible: this.capitalDisponible,
       gananciasNetasRealizadas: this.gananciasNetasRealizadas,
@@ -57,16 +91,30 @@ class TradingEngine {
     };
   }
 
-  static deserialize(obj, baseConfig = {}) {
+  static deserialize(obj = {}, baseConfig = {}) {
     const engine = new TradingEngine({ ...baseConfig, ...(obj.config || {}) });
+    const btc = obj.balanceBtc ?? obj.balanceUsdt ?? obj.saldoBtc ?? obj.saldoUsdt;
+    if (btc !== undefined) engine.balanceBtc = Number(btc) || 0;
+
     const fields = [
-      'balanceArs', 'balanceUsdt', 'capitalInvertido', 'capitalDisponible',
-      'gananciasNetasRealizadas', 'reservaGanancias', 'perdidasDiariasAcumuladas',
-      'ultimaPerdidaDiaria', 'posicionesAbiertas', 'historialOperaciones',
-      'ultimaFecha', 'estado',
+      'balanceArs',
+      'capitalInvertido',
+      'capitalDisponible',
+      'gananciasNetasRealizadas',
+      'reservaGanancias',
+      'perdidasDiariasAcumuladas',
+      'ultimaPerdidaDiaria',
+      'ultimaFecha',
+      'estado',
     ];
     for (const f of fields) {
       if (obj[f] !== undefined) engine[f] = obj[f];
+    }
+    if (Array.isArray(obj.posicionesAbiertas)) {
+      engine.posicionesAbiertas = obj.posicionesAbiertas.map(migrarPosicion);
+    }
+    if (Array.isArray(obj.historialOperaciones)) {
+      engine.historialOperaciones = obj.historialOperaciones.map(migrarOperacion);
     }
     if (obj.meta) engine.meta = { ...engine.meta, ...obj.meta };
     return engine;
@@ -75,109 +123,115 @@ class TradingEngine {
   _checkOperar() {
     const razones = [];
     if (this.estado !== 'activo') razones.push('bot_pausado');
-    if (this.perdidasDiariasAcumuladas >= this.config.maxDailyLossPct * this.config.initialBalanceArs)
+    if (
+      this.perdidasDiariasAcumuladas >=
+      this.config.maxDailyLossPct * this.config.initialBalanceArs
+    ) {
       razones.push('limite_perdidas_diarias');
-    if (this.capitalInvertido >= this.config.maxInvestedPct * this.config.initialBalanceArs)
+    }
+    if (
+      this.capitalInvertido >=
+      this.config.maxInvestedPct * this.config.initialBalanceArs
+    ) {
       razones.push('capital_invertido_maximo');
-    if (this.posicionesAbiertas.length >= this.config.maxPositions) razones.push('maximo_posiciones');
-    const permitido = razones.length === 0;
-    // Log para debugging
-    // console.log('_checkOperar return:', { permitido, razones });
-    return { permitted: permitido, razones };
+    }
+    if (this.posicionesAbiertas.length >= this.config.maxPositions) {
+      razones.push('maximo_posiciones');
+    }
+    return { permitted: razones.length === 0, razones };
   }
 
   _puedeComprar(montoArs) {
     const puede = this.capitalDisponible - montoArs >= this.config.minOrderArs;
-    // console.log('_puedeComprar montoArs:', montoArs, 'capitalDisponible:', this.capitalDisponible, 'puede:', puede);
-    if (!puede) {
-      return { permitted: false, razon: 'monto_abajo_minimo' };
-    }
+    if (!puede) return { permitted: false, razon: 'monto_abajo_minimo' };
     return { permitted: true };
   }
 
-  async ejecutarCompra(simbolo, precioUsd, montoArs) {
-    // Step 1: Check operar
+  async ejecutarCompra(simbolo, precioArs, montoArs) {
+    if (this.posicionesAbiertas.length > 0) {
+      return { ok: false, razon: 'restriccion:ya_existe_posicion_abierta' };
+    }
     const check = this._checkOperar();
-    // console.log('Step 1 check.permitted:', check.permitted, 'check.razones:', check.razones);
-    if (check.permitted === false) {
+    if (!check.permitted) {
       return { ok: false, razon: 'restriccion:' + check.razones.join('|') };
     }
-
-    // Step 2: Check comprar
+    if (!(precioArs > 0) || !(montoArs > 0)) {
+      return { ok: false, razon: 'parametros_invalidos' };
+    }
     const comprar = this._puedeComprar(montoArs);
-    // console.log('Step 2 comprar.permitted:', comprar.permitted, 'comprar.razon:', comprar.razon);
-    if (comprar.permitted === false) {
+    if (!comprar.permitted) {
       return { ok: false, razon: 'restriccion:' + comprar.razon };
     }
 
-    // Step 3: Execute purchase
     const comision = montoArs * this.config.commissionRate;
     const montoNeto = montoArs - comision;
-    const precioConSlippage = precioUsd * (1 + this.config.slippageRate);
-    const cantidadUsdt = montoNeto / precioConSlippage;
+    const precioConSlippage = precioArs * (1 + this.config.slippageRate);
+    const cantidadBtc = montoNeto / precioConSlippage;
+    const fecha = new Date().toISOString();
 
     this.balanceArs -= montoArs;
-    this.balanceUsdt += cantidadUsdt;
+    this.balanceBtc += cantidadBtc;
     this.capitalInvertido += montoArs;
     this.capitalDisponible = this.balanceArs;
 
     this.posicionesAbiertas.push({
       simbolo,
-      precioCompraUsd: precioUsd,
+      precioCompraArs: precioArs,
       precioCompraConSlippage: precioConSlippage,
-      cantidadUsdt,
+      cantidadBtc,
       montoArs,
       comision,
-      fecha: new Date().toISOString(),
+      fecha,
     });
 
     this.historialOperaciones.push({
       tipo: 'compra',
       simbolo,
+      fecha,
       montoArs,
-      cantidadUsdt,
-      precioUsd,
+      cantidadBtc,
+      precioArs,
       precioConSlippage,
       comision,
+      resultadoArs: null,
+      gananciaArs: null,
+      reservaAsignada: 0,
       balanceDespues: this.balanceArs,
-      fecha: new Date().toISOString(),
     });
 
-    // console.log('Step 3 purchase complete, balanceArs now:', this.balanceArs);
     return {
       ok: true,
       tipo: 'compra',
-      cantidadUsdt,
+      cantidadBtc,
       montoArs,
       comision,
       balanceDespues: this.balanceArs,
     };
   }
 
-  async ejecutarVenta(simbolo, precioUsd, cantidadUsdt) {
+  async ejecutarVenta(simbolo, precioArs, cantidadBtc) {
+    const epsilon = Math.max(1e-12, Math.abs(cantidadBtc) * 1e-9);
     const posicion = this.posicionesAbiertas.find(
-      p => p.simbolo === simbolo && Math.abs(p.cantidadUsdt - cantidadUsdt) < 0.0001
+      (p) => p.simbolo === simbolo && Math.abs(p.cantidadBtc - cantidadBtc) <= epsilon
     );
-    if (!posicion) {
-      return { ok: false, razon: 'posicion_no_encontrada' };
+    if (!posicion) return { ok: false, razon: 'posicion_no_encontrada' };
+    if (!(precioArs > 0) || !(cantidadBtc > 0)) {
+      return { ok: false, razon: 'parametros_invalidos' };
     }
 
-    const precioConSlippage = precioUsd * (1 - this.config.slippageRate);
-    const montoVentaBruto = cantidadUsdt * precioConSlippage;
+    const precioConSlippage = precioArs * (1 - this.config.slippageRate);
+    const montoVentaBruto = cantidadBtc * precioConSlippage;
     const comisionVenta = montoVentaBruto * this.config.commissionRate;
     const montoVentaNeto = montoVentaBruto - comisionVenta;
-    const precioCompra = posicion.precioCompraUsd;
-    const gananciaUsdt = cantidadUsdt * (precioConSlippage - precioCompra);
-    const gananciaArs = gananciaUsdt;
+    const gananciaArs = montoVentaNeto - posicion.montoArs;
 
     this.balanceArs += montoVentaNeto;
-    this.balanceUsdt -= cantidadUsdt;
+    this.balanceBtc -= cantidadBtc;
+    if (Math.abs(this.balanceBtc) < 1e-12) this.balanceBtc = 0;
     this.capitalInvertido -= posicion.montoArs;
+    if (this.capitalInvertido < 0) this.capitalInvertido = 0;
     this.capitalDisponible = this.balanceArs;
-
-    this.posicionesAbiertas = this.posicionesAbiertas.filter(
-      p => !(p.simbolo === simbolo && Math.abs(p.cantidadUsdt - cantidadUsdt) < 0.0001)
-    );
+    this.posicionesAbiertas = this.posicionesAbiertas.filter((p) => p !== posicion);
 
     this.gananciasNetasRealizadas += gananciaArs;
     if (gananciaArs < 0) {
@@ -185,24 +239,26 @@ class TradingEngine {
     }
     this.ultimaPerdidaDiaria = this.perdidasDiariasAcumuladas;
 
-    if (gananciaArs > 0) {
-      const reservaMonto = gananciaArs * this.config.reservePct;
-      this.reservaGanancias += reservaMonto;
-      this.gananciasNetasRealizadas -= reservaMonto;
+    const reservaAsignada = gananciaArs > 0 ? gananciaArs * this.config.reservePct : 0;
+    if (reservaAsignada > 0) {
+      this.reservaGanancias += reservaAsignada;
+      this.gananciasNetasRealizadas -= reservaAsignada;
     }
 
+    const fecha = new Date().toISOString();
     this.historialOperaciones.push({
       tipo: 'venta',
       simbolo,
-      cantidadUsdt,
-      montoVentaNeto,
-      precioUsd,
+      fecha,
+      montoArs: montoVentaNeto,
+      cantidadBtc,
+      precioArs,
       precioConSlippage,
       comision: comisionVenta,
+      resultadoArs: gananciaArs,
       gananciaArs,
-      reservaAsignada: gananciaArs > 0 ? gananciaArs * this.config.reservePct : 0,
+      reservaAsignada,
       balanceDespues: this.balanceArs,
-      fecha: new Date().toISOString(),
     });
 
     return {
@@ -211,31 +267,9 @@ class TradingEngine {
       montoVentaNeto,
       comision: comisionVenta,
       gananciaArs,
-      reservaAsignada: gananciaArs > 0 ? gananciaArs * this.config.reservePct : 0,
+      reservaAsignada,
       balanceDespues: this.balanceArs,
     };
-  }
-
-  analizarYOperar(precioBtcUsd, precioBtcAnteriorUsd) {
-    const check = this._checkOperar();
-    if (check.permitted === false) {
-      return { decision: 'no_operar', razon: 'limite_alcanzado|' + check.razones.join('|') };
-    }
-
-    const cambioPct = ((precioBtcUsd - precioBtcAnteriorUsd) / precioBtcAnteriorUsd) * 100;
-
-    if (cambioPct < -3) {
-      const montoCompra = this.balanceArs * this.config.positionSizePct;
-      if (montoCompra < this.config.minOrderArs) {
-        return { decision: 'no_operar', razon: 'monto_orden_abajo_minimo' };
-      }
-      return { decision: 'comprar', detalle: 'señal_baixa', montoSugerido: montoCompra };
-    } else if (cambioPct > 3 && this.posicionesAbiertas.length > 0) {
-      const primera = this.posicionesAbiertas[0];
-      return { decision: 'vender', simbolo: 'BTC/USDT', cantidad: primera.cantidadUsdt };
-    }
-
-    return { decision: 'no_operar', razon: 'senal_mercado_no_activ' };
   }
 
   getEstado() {
@@ -243,7 +277,7 @@ class TradingEngine {
       modo: 'SIMULACION',
       estado: this.estado,
       saldoDisponibleArs: this.balanceArs,
-      saldoUsdt: this.balanceUsdt,
+      saldoBtc: this.balanceBtc,
       capitalInvertido: this.capitalInvertido,
       gananciasNetasRealizadas: this.gananciasNetasRealizadas,
       reservaGanancias: this.reservaGanancias,
@@ -252,11 +286,15 @@ class TradingEngine {
       maxPosiciones: this.config.maxPositions,
       posicionesAbiertas: this.posicionesAbiertas.length,
       posiciones: this.posicionesAbiertas,
-      comisionesTotales: this.historialOperaciones.reduce((s, o) => s + (o.comision || 0), 0),
+      comisionesTotales: this.historialOperaciones.reduce(
+        (s, o) => s + (o.comision || 0),
+        0
+      ),
       totalOperaciones: this.historialOperaciones.length,
-      ultimasOperaciones: this.historialOperaciones.slice(-8),
+      ultimasOperaciones: this.historialOperaciones
+        .slice(-8)
+        .map(normalizarOperacion),
       fechaUltimaActualizacion: new Date().toISOString(),
-      // Metadatos de actividad (para que se vea que el bot trabaja)
       ciclos: this.meta.ciclos,
       precioArs: this.meta.precioArs,
       precioUsd: this.meta.precioUsd,

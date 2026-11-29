@@ -35,19 +35,32 @@
     .btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:14px 0; }
     button { padding:12px; border:none; border-radius:8px; font-size:.9rem; font-weight:700; cursor:pointer; }
     button:active { opacity:.7; }
+    button:disabled { opacity:.55; cursor:default; }
     .b-start{background:var(--accent);color:#fff;} .b-pause{background:var(--warning);color:#fff;}
     .b-stop{background:var(--danger);color:#fff;} .b-run{background:#3182ce;color:#fff;grid-column:span 2;}
     .b-reset{background:var(--light);color:var(--primary);grid-column:span 2;}
+    .b-hist{background:#805ad5;color:#fff;} .b-csv{background:#319795;color:#fff;}
+    .b-mas{background:#ebf8ff;color:#2b6cb0;grid-column:span 2;}
     .hist { max-height:220px; overflow-y:auto; font-size:.78rem; }
     .hist .item { padding:6px 0; border-bottom:1px solid var(--light); display:flex;
       justify-content:space-between; gap:8px; }
     .hist .compra{color:var(--accent);} .hist .venta{color:var(--danger);}
+    .hist-item { padding:9px 0; border-bottom:1px solid var(--light); }
+    .hist-item:last-child { border-bottom:none; }
+    .hi-top { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+    .hi-tipo { font-size:.78rem; font-weight:800; }
+    .hi-tipo.compra { color:var(--accent); } .hi-tipo.venta { color:var(--danger); }
+    .hi-fecha { font-size:.72rem; color:var(--secondary); }
+    .hi-det { font-size:.76rem; color:var(--text); margin-top:3px; word-break:break-word; }
     .decision { padding:10px; border-radius:8px; background:#ebf8ff; margin-top:8px; font-size:.85rem; }
     .warn { background:#fffaf0; border:1px solid #f6ad55; color:#7b341e; padding:10px;
       border-radius:8px; font-size:.8rem; margin-bottom:12px; }
     .muted { color:var(--secondary); font-size:.78rem; margin-top:10px; text-align:center; }
     .actividad { background:#f0fff4; border:1px solid #9ae6b4; border-radius:8px; padding:10px;
       font-size:.82rem; margin-bottom:12px; }
+    .card-tit { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
+    .card-tit .label { font-weight:700; color:var(--text); font-size:.9rem; }
+    .mini { padding:8px 10px; font-size:.8rem; }
   </style>
 </head>
 <body>
@@ -108,23 +121,53 @@
   </div>
 
   <div class="card">
-    <div class="label" style="margin-bottom:6px;">Historial de operaciones</div>
+    <div class="card-tit">
+      <span class="label">Últimas operaciones</span>
+    </div>
     <div class="hist" id="historial"><div class="muted">Sin operaciones aún</div></div>
+    <div class="btns" style="margin-bottom:0;">
+      <button class="mini b-hist" id="btnVerHistorial">Ver historial</button>
+      <button class="mini b-csv" id="btnCsv">Descargar CSV</button>
+    </div>
+  </div>
+
+  <div class="card" id="cardHistorialCompleto" style="display:none;">
+    <div class="card-tit"><span class="label">Historial completo</span></div>
+    <div id="histCompleto"></div>
+    <div class="btns" style="margin-bottom:0;">
+      <button class="mini b-mas" id="btnMas" style="display:none;">Cargar más operaciones</button>
+    </div>
   </div>
 
   <div class="muted">Modo simulación. No mueve dinero real.</div>
 
   <script>
     const API = window.location.origin + '/api';
+    const HIST_LIMIT = 20;
+    let histOffset = 0;
+    let histAbierto = false;
+
     const fmtArs = (n) => '$' + Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 });
     const fmtUsd = (n) => 'US$' + Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 });
     const fmtBtc = (n) => Number(n || 0).toFixed(8) + ' BTC';
+    const fmtFecha = (iso) => iso
+      ? new Date(iso).toLocaleString('es-AR', {
+          timeZone: 'America/Argentina/Buenos_Aires',
+          day: '2-digit', month: '2-digit', year: 'numeric',
+          hour: '2-digit', minute: '2-digit',
+        })
+      : '--';
 
     async function api(action, body) {
       const opts = body
         ? { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) }
         : { method:'GET' };
       const res = await fetch(API + '?action=' + action, opts);
+      return res.json();
+    }
+
+    async function apiQuery(qs) {
+      const res = await fetch(API + '?' + qs);
       return res.json();
     }
 
@@ -148,10 +191,10 @@
         t.className = 'val ' + (e.tendenciaPct >= 0 ? 'pos' : 'neg'); }
       document.getElementById('ciclos').textContent = e.ciclos ?? 0;
       document.getElementById('ultimaEjecucion').textContent =
-        e.ultimaEjecucion ? new Date(e.ultimaEjecucion).toLocaleString('es-AR') : '--';
+        e.ultimaEjecucion ? fmtFecha(e.ultimaEjecucion) : '--';
 
       document.getElementById('saldoArs').textContent = fmtArs(e.saldoDisponibleArs);
-      document.getElementById('btcQty').textContent = fmtBtc(e.saldoUsdt);
+      document.getElementById('btcQty').textContent = fmtBtc(e.saldoBtc);
       document.getElementById('capitalInvertido').textContent = fmtArs(e.capitalInvertido);
       const g = document.getElementById('ganancias');
       g.textContent = fmtArs(e.gananciasNetasRealizadas);
@@ -161,7 +204,6 @@
       document.getElementById('posiciones').textContent = e.posicionesAbiertas + ' / ' + e.maxPosiciones;
       document.getElementById('comisiones').textContent = fmtArs(e.comisionesTotales);
 
-      // Latido: verde si ejecutó en los últimos 20 min
       const lat = document.getElementById('latido');
       const latTxt = document.getElementById('latidoTxt');
       if (e.ultimaEjecucion) {
@@ -184,10 +226,10 @@
         const cls = o.tipo === 'compra' ? 'compra' : 'venta';
         const det = o.tipo === 'compra'
           ? 'Compró ' + fmtArs(o.montoArs)
-          : 'Vendió · ' + (o.gananciaArs >= 0 ? '+' : '') + fmtArs(o.gananciaArs);
+          : 'Vendió · ' + (o.resultadoArs >= 0 ? '+' : '') + fmtArs(o.resultadoArs);
         return '<div class="item"><span class="'+cls+'">'+o.tipo.toUpperCase()+'</span>'+
                '<span>'+det+'</span><span class="label">'+
-               new Date(o.fecha).toLocaleTimeString('es-AR')+'</span></div>';
+               fmtFecha(o.fecha)+'</span></div>';
       }).join('');
 
       const warn = document.getElementById('warn');
@@ -195,6 +237,50 @@
         warn.style.display='block';
         warn.innerHTML='<b>Aviso:</b> sin base de datos (KV) el estado se reinicia en cada visita.';
       } else warn.style.display='none';
+    }
+
+    function itemHistorial(o) {
+      const esCompra = o.tipo === 'compra';
+      const res = (o.resultadoArs === null || o.resultadoArs === undefined)
+        ? '—'
+        : (o.resultadoArs >= 0 ? '+' : '') + fmtArs(o.resultadoArs);
+      return '<div class="hist-item">' +
+        '<div class="hi-top"><span class="hi-tipo ' + (esCompra ? 'compra' : 'venta') + '">' +
+          (o.tipo || '').toUpperCase() + '</span><span class="hi-fecha">' + fmtFecha(o.fecha) + '</span></div>' +
+        '<div class="hi-det">Importe ' + fmtArs(o.montoArs) + ' · ' + fmtBtc(o.cantidadBtc) + '</div>' +
+        '<div class="hi-det">Precio ' + fmtArs(o.precioArs) + ' · Comisión ' + fmtArs(o.comision) +
+          ' · Resultado ' + res + '</div>' +
+        '<div class="hi-det">Reserva ' + fmtArs(o.reservaAsignada) +
+          ' · Saldo ' + fmtArs(o.balanceDespues) + '</div>' +
+        '</div>';
+    }
+
+    async function cargarHistorial(reset) {
+      const cont = document.getElementById('histCompleto');
+      const btnMas = document.getElementById('btnMas');
+      if (reset) {
+        histOffset = 0;
+        cont.innerHTML = '';
+        btnMas.style.display = 'none';
+      }
+      btnMas.disabled = true;
+      try {
+        const d = await apiQuery(
+          'action=historial&limit=' + HIST_LIMIT + '&offset=' + histOffset
+        );
+        if (!d.exito) throw new Error(d.error || 'No se pudo cargar el historial');
+        if (d.items.length === 0 && histOffset === 0) {
+          cont.innerHTML = '<div class="muted">Sin operaciones aún</div>';
+        } else if (d.items.length > 0) {
+          cont.insertAdjacentHTML('beforeend', d.items.map(itemHistorial).join(''));
+        }
+        histOffset += d.items.length;
+        btnMas.style.display = d.hayMas ? 'block' : 'none';
+      } catch (err) {
+        cont.innerHTML = '<div class="muted" style="color:var(--danger)">Error: ' + err.message + '</div>';
+      } finally {
+        btnMas.disabled = false;
+      }
     }
 
     async function refrescar() {
@@ -213,6 +299,21 @@
     document.getElementById('btnReiniciar').onclick = () => {
       if (confirm('¿Reiniciar al saldo inicial? Se borra el historial.')) accion('reiniciar');
     };
+    document.getElementById('btnVerHistorial').onclick = () => {
+      const card = document.getElementById('cardHistorialCompleto');
+      histAbierto = !histAbierto;
+      card.style.display = histAbierto ? 'block' : 'none';
+      if (histAbierto) cargarHistorial(true);
+    };
+    document.getElementById('btnMas').onclick = () => cargarHistorial(false);
+    document.getElementById('btnCsv').onclick = () => {
+      const a = document.createElement('a');
+      a.href = API + '?action=exportar_csv';
+      a.download = 'historial-bot-finanzas.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    };
     document.getElementById('btnEjecutar').onclick = async () => {
       const b = document.getElementById('btnEjecutar'); const orig = b.textContent;
       b.textContent='Ejecutando…'; b.disabled=true;
@@ -222,7 +323,8 @@
         document.getElementById('decision').innerHTML = d.exito
           ? '<b>'+d.decision+'</b> · '+(d.razon||'')+
             '<br>BTC: '+fmtArs(d.precioArs)+' · '+fmtUsd(d.precioUsd)
-          : '<span style="color:var(--danger)">Error: '+d.error+'</span>';
+          : '<span style="color:var(--danger)">'+(d.mensaje || ('Error: '+d.error))+'</span>';
+        if (histAbierto) cargarHistorial(true);
       } catch (err) {
         document.getElementById('decision').textContent='Error: '+err.message;
       } finally { b.textContent=orig; b.disabled=false; }

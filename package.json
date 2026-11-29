@@ -1,10 +1,11 @@
 {
   "name": "bot-finanzas",
-  "version": "1.0.0",
-  "description": "Bot de trading financiero en simulated mode para criptomonedas",
+  "version": "1.1.0",
+  "description": "Simulador de trading de Bitcoin en ARS (paper trading) desplegado en Vercel",
   "main": "api/index.js",
   "scripts": {
-    "start": "node api/index.js"
+    "start": "node api/index.js",
+    "test": "node tests/run-tests.js"
   },
   "dependencies": {
     "node-fetch": "^2.7.0"
