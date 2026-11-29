@@ -1,338 +1,49 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#1a2027">
-  <title>Bot Finanzas - Simulación</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080b12">
+  <title>BOT FINANZAS AI | Autonomous Arbitrage System</title>
   <style>
-    :root {
-      --primary:#2d3748; --secondary:#718096; --accent:#38a169; --danger:#e53e3e;
-      --warning:#dd6b20; --light:#e2e8f0; --bg:#f7fafc; --text:#1a2027; --card:#fff;
-    }
-    * { box-sizing:border-box; margin:0; padding:0; }
-    body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
-      background:var(--bg); color:var(--text); line-height:1.5; padding:16px; max-width:480px; margin:0 auto; }
-    h1 { font-size:1.4rem; color:var(--primary); }
-    .sub { font-size:.8rem; color:var(--secondary); margin-bottom:14px; }
-    .card { background:var(--card); border-radius:10px; padding:14px; margin-bottom:12px;
-      box-shadow:0 1px 3px rgba(0,0,0,.08); }
-    .row { display:flex; justify-content:space-between; align-items:baseline;
-      padding:5px 0; border-bottom:1px solid var(--light); gap:10px; }
-    .row:last-child { border-bottom:none; }
-    .label { color:var(--secondary); font-size:.85rem; }
-    .val { font-weight:700; font-size:1rem; text-align:right; }
-    .val.pos { color:var(--accent); } .val.neg { color:var(--danger); }
-    .badge { display:inline-block; padding:2px 10px; border-radius:999px; font-size:.75rem; font-weight:700; }
-    .badge.sim { background:#bee3f8; color:#2a4365; }
-    .badge.activo { background:#c6f6d5; color:#22543d; }
-    .badge.pausado { background:#feebc8; color:#7b341e; }
-    .badge.detenido { background:#fed7d7; color:#742a2a; }
-    .latido { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px;
-      background:#cbd5e0; vertical-align:middle; }
-    .latido.on { background:var(--accent); box-shadow:0 0 0 0 rgba(56,161,105,.7); animation:pulse 2s infinite; }
-    @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(56,161,105,.6);} 70%{box-shadow:0 0 0 8px rgba(56,161,105,0);} 100%{box-shadow:0 0 0 0 rgba(56,161,105,0);} }
-    .btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:14px 0; }
-    button { padding:12px; border:none; border-radius:8px; font-size:.9rem; font-weight:700; cursor:pointer; }
-    button:active { opacity:.7; }
-    button:disabled { opacity:.55; cursor:default; }
-    .b-start{background:var(--accent);color:#fff;} .b-pause{background:var(--warning);color:#fff;}
-    .b-stop{background:var(--danger);color:#fff;} .b-run{background:#3182ce;color:#fff;grid-column:span 2;}
-    .b-reset{background:var(--light);color:var(--primary);grid-column:span 2;}
-    .b-hist{background:#805ad5;color:#fff;} .b-csv{background:#319795;color:#fff;}
-    .b-mas{background:#ebf8ff;color:#2b6cb0;grid-column:span 2;}
-    .hist { max-height:220px; overflow-y:auto; font-size:.78rem; }
-    .hist .item { padding:6px 0; border-bottom:1px solid var(--light); display:flex;
-      justify-content:space-between; gap:8px; }
-    .hist .compra{color:var(--accent);} .hist .venta{color:var(--danger);}
-    .hist-item { padding:9px 0; border-bottom:1px solid var(--light); }
-    .hist-item:last-child { border-bottom:none; }
-    .hi-top { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
-    .hi-tipo { font-size:.78rem; font-weight:800; }
-    .hi-tipo.compra { color:var(--accent); } .hi-tipo.venta { color:var(--danger); }
-    .hi-fecha { font-size:.72rem; color:var(--secondary); }
-    .hi-det { font-size:.76rem; color:var(--text); margin-top:3px; word-break:break-word; }
-    .decision { padding:10px; border-radius:8px; background:#ebf8ff; margin-top:8px; font-size:.85rem; }
-    .warn { background:#fffaf0; border:1px solid #f6ad55; color:#7b341e; padding:10px;
-      border-radius:8px; font-size:.8rem; margin-bottom:12px; }
-    .muted { color:var(--secondary); font-size:.78rem; margin-top:10px; text-align:center; }
-    .actividad { background:#f0fff4; border:1px solid #9ae6b4; border-radius:8px; padding:10px;
-      font-size:.82rem; margin-bottom:12px; }
-    .card-tit { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
-    .card-tit .label { font-weight:700; color:var(--text); font-size:.9rem; }
-    .mini { padding:8px 10px; font-size:.8rem; }
+    :root{--bg:#080b12;--panel:#101622;--panel2:#151d2c;--line:#273249;--text:#edf2ff;--muted:#8d9ab4;--green:#2bd486;--red:#ff6978;--yellow:#f4bf55;--blue:#6ea8fe}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px Inter,ui-sans-serif,system-ui,sans-serif}.shell{display:grid;grid-template-columns:230px 1fr;min-height:100vh}.side{padding:26px 14px;border-right:1px solid var(--line);background:#0b101a}.brand{padding:0 10px 26px;font-weight:800;letter-spacing:.08em;font-size:15px}.brand small{display:block;color:var(--blue);font-size:9px;margin-top:7px;letter-spacing:.16em}.nav{width:100%;text-align:left;border:0;background:transparent;color:var(--muted);padding:11px 12px;border-radius:7px;cursor:pointer}.nav:hover,.nav.active{background:var(--panel2);color:var(--text)}.main{padding:28px;max-width:1500px;width:100%;margin:auto}.top{display:flex;justify-content:space-between;gap:16px;align-items:start;margin-bottom:24px}h1{font-size:22px;margin:0 0 5px}h1 span{color:var(--blue)}.muted{color:var(--muted)}.badge{display:inline-flex;gap:7px;align-items:center;border:1px solid var(--line);padding:6px 9px;border-radius:999px;font-size:11px;text-transform:uppercase}.dot{height:7px;width:7px;border-radius:50%;background:var(--yellow)}.dot.ok{background:var(--green)}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}.card{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:16px}.label{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em}.value{display:block;font-size:21px;font-weight:700;margin-top:7px}.green{color:var(--green)}.red{color:var(--red)}.yellow{color:var(--yellow)}.section{margin-top:18px}.section h2{font-size:14px;margin:0 0 10px}.split{display:grid;grid-template-columns:1.3fr .7fr;gap:16px}.table{width:100%;border-collapse:collapse}.table th{color:var(--muted);font-size:10px;text-transform:uppercase;text-align:left;padding:0 8px 10px}.table td{padding:11px 8px;border-top:1px solid var(--line);font-size:12px}.btn{border:0;border-radius:7px;background:var(--blue);color:#06101f;font-weight:750;padding:9px 11px;cursor:pointer}.btn.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}.btn.warn{background:var(--yellow)}.btn.danger{background:var(--red)}.actions{display:flex;gap:8px;flex-wrap:wrap}.page{display:none}.page.active{display:block}.login{max-width:440px;margin:12vh auto}.login h1{font-size:30px}.field{display:grid;gap:6px;margin:13px 0}.field label{color:var(--muted);font-size:12px}.field input{background:#090e17;border:1px solid var(--line);color:var(--text);border-radius:7px;padding:11px;width:100%}.notice{margin:14px 0;padding:10px;border:1px solid #765f2d;background:#231d12;color:#f4d58a;border-radius:7px;font-size:12px}.hidden{display:none!important}.status{font-size:12px;color:var(--muted);padding-top:8px}.chart{height:190px;display:flex;align-items:center;justify-content:center;color:var(--muted);border:1px dashed var(--line);border-radius:8px}.agent{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:11px 0}.agent:first-child{border-top:0}.agent b{font-size:12px}.small{font-size:12px}.settings-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.settings-grid input{background:#090e17;border:1px solid var(--line);color:var(--text);padding:9px;border-radius:6px}.toast{position:fixed;right:18px;bottom:18px;background:#1d2b42;border:1px solid var(--line);border-radius:8px;padding:12px;display:none;max-width:360px}@media(max-width:760px){.shell{display:block}.side{position:sticky;top:0;z-index:2;padding:10px;display:flex;gap:4px;overflow:auto}.brand{display:none}.nav{white-space:nowrap;padding:8px}.main{padding:17px}.grid{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}.top{display:block}.top .badge{margin-top:12px}.settings-grid{grid-template-columns:1fr}.table{min-width:620px}.card.scroll{overflow:auto}}@media(max-width:390px){.grid{grid-template-columns:1fr}.value{font-size:19px}}
   </style>
 </head>
 <body>
-  <h1>Bot Finanzas <span class="badge sim" id="modo">SIMULACIÓN</span></h1>
-  <div class="sub">BTC en pesos · datos reales de CoinGecko</div>
-
-  <div class="actividad" id="actividad">
-    <span class="latido" id="latido"></span><span id="latidoTxt">Verificando actividad…</span>
-  </div>
-
-  <div class="warn" id="warn" style="display:none;"></div>
-
-  <div class="card">
-    <div class="row"><span class="label">Estado del bot</span>
-      <span class="badge detenido" id="estadoBot">cargando…</span></div>
-    <div class="row"><span class="label">Precio BTC (ARS)</span>
-      <span class="val" id="precioArs">--</span></div>
-    <div class="row"><span class="label">Precio BTC (USD)</span>
-      <span class="val" id="precioUsd">--</span></div>
-    <div class="row"><span class="label">Tendencia 24h</span>
-      <span class="val" id="tendencia">--</span></div>
-    <div class="row"><span class="label">Ciclos ejecutados</span>
-      <span class="val" id="ciclos">--</span></div>
-    <div class="row"><span class="label">Última ejecución</span>
-      <span class="val" id="ultimaEjecucion">--</span></div>
-  </div>
-
-  <div class="card">
-    <div class="row"><span class="label">Saldo disponible (ARS)</span>
-      <span class="val" id="saldoArs">--</span></div>
-    <div class="row"><span class="label">BTC en cartera</span>
-      <span class="val" id="btcQty">--</span></div>
-    <div class="row"><span class="label">Capital invertido (ARS)</span>
-      <span class="val" id="capitalInvertido">--</span></div>
-    <div class="row"><span class="label">Ganancias netas (ARS)</span>
-      <span class="val" id="ganancias">--</span></div>
-    <div class="row"><span class="label">Reserva de ganancias (ARS)</span>
-      <span class="val" id="reserva">--</span></div>
-    <div class="row"><span class="label">Pérdida diaria (ARS)</span>
-      <span class="val" id="perdidaDiaria">--</span></div>
-    <div class="row"><span class="label">Posiciones abiertas</span>
-      <span class="val" id="posiciones">--</span></div>
-    <div class="row"><span class="label">Comisiones pagadas (ARS)</span>
-      <span class="val" id="comisiones">--</span></div>
-  </div>
-
-  <div class="btns">
-    <button class="b-start" id="btnIniciar">Iniciar</button>
-    <button class="b-pause" id="btnPausar">Pausar</button>
-    <button class="b-stop" id="btnDetener">Detener</button>
-    <button class="b-reset" id="btnReiniciar">Reiniciar simulación</button>
-    <button class="b-run" id="btnEjecutar">Ejecutar ciclo ahora</button>
-  </div>
-
-  <div class="card">
-    <div class="label" style="margin-bottom:6px;">Última decisión</div>
-    <div class="decision" id="decision">Tocá “Ejecutar ciclo ahora” para ver el bot decidir.</div>
-  </div>
-
-  <div class="card">
-    <div class="card-tit">
-      <span class="label">Últimas operaciones</span>
+  <main id="login" class="login">
+    <h1>BOT <span>FINANZAS AI</span></h1><p class="muted">AUTONOMOUS ARBITRAGE SYSTEM</p>
+    <div class="card"><div class="notice">El token se conserva solo durante esta sesión del navegador y nunca se envía a Vercel.</div>
+      <div class="field"><label for="backendUrl">URL del backend HTTPS</label><input id="backendUrl" type="url" placeholder="https://tu-bot.apps.bot-hosting.cloud"></div>
+      <div class="field"><label for="token">Token administrativo</label><input id="token" type="password" autocomplete="current-password"></div>
+      <button class="btn" id="connect">Conectar panel</button><div id="loginStatus" class="status"></div>
     </div>
-    <div class="hist" id="historial"><div class="muted">Sin operaciones aún</div></div>
-    <div class="btns" style="margin-bottom:0;">
-      <button class="mini b-hist" id="btnVerHistorial">Ver historial</button>
-      <button class="mini b-csv" id="btnCsv">Descargar CSV</button>
-    </div>
-  </div>
-
-  <div class="card" id="cardHistorialCompleto" style="display:none;">
-    <div class="card-tit"><span class="label">Historial completo</span></div>
-    <div id="histCompleto"></div>
-    <div class="btns" style="margin-bottom:0;">
-      <button class="mini b-mas" id="btnMas" style="display:none;">Cargar más operaciones</button>
-    </div>
-  </div>
-
-  <div class="muted">Modo simulación. No mueve dinero real.</div>
-
+  </main>
+  <div id="app" class="shell hidden">
+    <aside class="side"><div class="brand">BOT FINANZAS AI<small>AUTONOMOUS ARBITRAGE SYSTEM</small></div>
+      <button class="nav active" data-page="dashboard">Dashboard</button><button class="nav" data-page="market">Mercado</button><button class="nav" data-page="operations">Operaciones</button><button class="nav" data-page="agents">Agentes</button><button class="nav" data-page="history">Historial</button><button class="nav" data-page="settings">Configuración</button><button class="nav" id="logout">Cerrar sesión</button>
+    </aside>
+    <section class="main">
+      <header class="top"><div><h1>Control <span>operativo</span></h1><div id="subtitle" class="muted">Cargando estado verificable...</div></div><span class="badge"><i id="connectionDot" class="dot"></i><span id="connection">sin conexión</span></span></header>
+      <section id="dashboard" class="page active">
+        <div class="actions"><button class="btn" data-command="start">Iniciar</button><button class="btn secondary" data-command="pause">Pausar</button><button class="btn secondary" data-command="resume">Reanudar</button><button class="btn danger" data-command="stop">Detener</button><button class="btn warn" data-command="emergency_stop">Parada de emergencia</button><button class="btn secondary" id="refresh">Actualizar saldo</button></div>
+        <div class="grid section"><div class="card"><span class="label">Capital inicial</span><b id="initialArs" class="value">--</b></div><div class="card"><span class="label">Capital autorizado</span><b id="authorized" class="value">--</b></div><div class="card"><span class="label">USDT Testnet disponible</span><b id="available" class="value">--</b></div><div class="card"><span class="label">Ganancias netas</span><b id="pnl" class="value">--</b></div><div class="card"><span class="label">Reserva de ganancias</span><b id="reserve" class="value">--</b></div><div class="card"><span class="label">Oportunidades</span><b id="opportunityCount" class="value">--</b></div><div class="card"><span class="label">Memoria proceso</span><b id="memory" class="value">--</b></div><div class="card"><span class="label">Modo</span><b id="mode" class="value">--</b></div></div>
+        <div class="split section"><div class="card"><h2>Evolución del capital</h2><div class="chart">Sin historial de capital todavía.</div></div><div class="card"><h2>Estado de seguridad</h2><table class="table"><tr><td>Trading real</td><td class="green">Bloqueado</td></tr><tr><td>Auto-ejecución</td><td id="autoExecution">--</td></tr><tr><td>Parada de emergencia</td><td id="emergency">--</td></tr><tr><td>Conexión Binance</td><td id="binance">--</td></tr></table></div></div>
+      </section>
+      <section id="market" class="page"><div class="card scroll"><h2>Rutas de arbitraje detectadas</h2><table class="table"><thead><tr><th>Ruta</th><th>Neto esperado</th><th>Capital final</th><th>Liquidez</th><th>Edad cotización</th></tr></thead><tbody id="marketRows"><tr><td colspan="5">Sin oportunidades aún.</td></tr></tbody></table></div></section>
+      <section id="operations" class="page"><div class="card"><h2>Orden de prueba Testnet</h2><p class="muted small">Envía una compra MARKET ficticia; si hay timeout el backend consulta su estado y no reintenta a ciegas.</p><div class="actions section"><input id="testSymbol" value="BTCUSDT" aria-label="Símbolo"><input id="testAmount" type="number" min="0.01" max="25" step="0.01" value="5.50" aria-label="USDT"><button class="btn warn" id="testOrder">Realizar operación de prueba</button></div></div><div class="card section scroll"><h2>Órdenes registradas</h2><table class="table"><thead><tr><th>Fecha</th><th>Par</th><th>Estado</th><th>ID</th></tr></thead><tbody id="orderRows"><tr><td colspan="4">Sin órdenes registradas.</td></tr></tbody></table></div></section>
+      <section id="agents" class="page"><div class="card"><h2>Agentes asíncronos</h2><div id="agentRows"></div></div></section>
+      <section id="history" class="page"><div class="actions"><button class="btn secondary" id="downloadCsv">Exportar CSV</button></div><div class="card section scroll"><h2>Eventos</h2><table class="table"><thead><tr><th>Fecha</th><th>Nivel</th><th>Tipo</th><th>Detalle</th></tr></thead><tbody id="eventRows"><tr><td colspan="4">Sin eventos.</td></tr></tbody></table></div></section>
+      <section id="settings" class="page"><div class="card"><h2>Parámetros activos</h2><p class="notice">Los parámetros de riesgo se configuran en el backend mediante variables de entorno. El capital en USDT no se autoriza hasta cargar una cotización ARS/USDT verificable o manual.</p><div class="settings-grid"><div><span class="label">Modo</span><b id="setMode">--</b></div><div><span class="label">Tipo de cambio ARS/USDT</span><b id="setRate">--</b></div><div><span class="label">Comisión Testnet</span><b id="setFee">--</b></div><div><span class="label">Token de sesión</span><b>Configurado localmente</b></div></div></div></section>
+    </section>
+  </div><div id="toast" class="toast"></div>
   <script>
-    const API = window.location.origin + '/api';
-    const HIST_LIMIT = 20;
-    const LATIDO_MAX_MIN = 35;
-    let histOffset = 0;
-    let histAbierto = false;
-
-    const fmtArs = (n) => '$' + Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 });
-    const fmtUsd = (n) => 'US$' + Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 });
-    const fmtBtc = (n) => Number(n || 0).toFixed(8) + ' BTC';
-    const fmtFecha = (iso) => iso
-      ? new Date(iso).toLocaleString('es-AR', {
-          timeZone: 'America/Argentina/Buenos_Aires',
-          day: '2-digit', month: '2-digit', year: 'numeric',
-          hour: '2-digit', minute: '2-digit',
-        })
-      : '--';
-
-    async function api(action, body) {
-      const opts = body
-        ? { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) }
-        : { method:'GET' };
-      const res = await fetch(API + '?action=' + action, opts);
-      return res.json();
-    }
-
-    async function apiQuery(qs) {
-      const res = await fetch(API + '?' + qs);
-      return res.json();
-    }
-
-    function hace(t) {
-      if (!t) return 'nunca';
-      const min = Math.floor((Date.now() - new Date(t).getTime()) / 60000);
-      if (min < 1) return 'recién';
-      if (min < 60) return 'hace ' + min + ' min';
-      const h = Math.floor(min / 60);
-      return 'hace ' + h + ' h ' + (min % 60) + ' min';
-    }
-
-    function pintar(e, persistencia) {
-      document.getElementById('estadoBot').textContent = e.estado || '--';
-      document.getElementById('estadoBot').className = 'badge ' + (e.estado || 'detenido');
-      document.getElementById('precioArs').textContent = e.precioArs ? fmtArs(e.precioArs) : '--';
-      document.getElementById('precioUsd').textContent = e.precioUsd ? fmtUsd(e.precioUsd) : '--';
-      const t = document.getElementById('tendencia');
-      if (e.tendenciaPct === null || e.tendenciaPct === undefined) { t.textContent = '--'; t.className = 'val'; }
-      else { t.textContent = (e.tendenciaPct >= 0 ? '+' : '') + e.tendenciaPct + '%';
-        t.className = 'val ' + (e.tendenciaPct >= 0 ? 'pos' : 'neg'); }
-      document.getElementById('ciclos').textContent = e.ciclos ?? 0;
-      document.getElementById('ultimaEjecucion').textContent =
-        e.ultimaEjecucion ? fmtFecha(e.ultimaEjecucion) : '--';
-
-      document.getElementById('saldoArs').textContent = fmtArs(e.saldoDisponibleArs);
-      document.getElementById('btcQty').textContent = fmtBtc(e.saldoBtc);
-      document.getElementById('capitalInvertido').textContent = fmtArs(e.capitalInvertido);
-      const g = document.getElementById('ganancias');
-      g.textContent = fmtArs(e.gananciasNetasRealizadas);
-      g.className = 'val ' + (e.gananciasNetasRealizadas >= 0 ? 'pos' : 'neg');
-      document.getElementById('reserva').textContent = fmtArs(e.reservaGanancias);
-      document.getElementById('perdidaDiaria').textContent = fmtArs(e.perdidasDiariasAcumuladas);
-      document.getElementById('posiciones').textContent = e.posicionesAbiertas + ' / ' + e.maxPosiciones;
-      document.getElementById('comisiones').textContent = fmtArs(e.comisionesTotales);
-
-      const lat = document.getElementById('latido');
-      const latTxt = document.getElementById('latidoTxt');
-      if (e.ultimaEjecucion) {
-        const min = (Date.now() - new Date(e.ultimaEjecucion).getTime()) / 60000;
-        if (min <= LATIDO_MAX_MIN) { lat.className = 'latido on'; latTxt.textContent = 'Trabajando · última ejecución ' + hace(e.ultimaEjecucion); }
-        else { lat.className = 'latido'; latTxt.textContent = 'Sin ejecutar ' + hace(e.ultimaEjecucion) + ' (revisá el cron)'; }
-      } else {
-        lat.className = 'latido'; latTxt.textContent = 'Todavía no ejecutó ningún ciclo';
-      }
-
-      if (e.ultimaDecision) {
-        document.getElementById('decision').innerHTML =
-          '<b>' + e.ultimaDecision + '</b> · ' + (e.razonDecision || '');
-      }
-
-      const hist = document.getElementById('historial');
-      const ops = (e.ultimasOperaciones || []).slice().reverse();
-      if (ops.length === 0) hist.innerHTML = '<div class="muted">Sin operaciones aún</div>';
-      else hist.innerHTML = ops.map(o => {
-        const cls = o.tipo === 'compra' ? 'compra' : 'venta';
-        const det = o.tipo === 'compra'
-          ? 'Compró ' + fmtArs(o.montoArs)
-          : 'Vendió · ' + (o.resultadoArs >= 0 ? '+' : '') + fmtArs(o.resultadoArs);
-        return '<div class="item"><span class="'+cls+'">'+o.tipo.toUpperCase()+'</span>'+
-               '<span>'+det+'</span><span class="label">'+
-               fmtFecha(o.fecha)+'</span></div>';
-      }).join('');
-
-      const warn = document.getElementById('warn');
-      if (persistencia === false) {
-        warn.style.display='block';
-        warn.innerHTML='<b>Aviso:</b> sin base de datos (KV) el estado se reinicia en cada visita.';
-      } else warn.style.display='none';
-    }
-
-    function itemHistorial(o) {
-      const esCompra = o.tipo === 'compra';
-      const res = (o.resultadoArs === null || o.resultadoArs === undefined)
-        ? '—'
-        : (o.resultadoArs >= 0 ? '+' : '') + fmtArs(o.resultadoArs);
-      return '<div class="hist-item">' +
-        '<div class="hi-top"><span class="hi-tipo ' + (esCompra ? 'compra' : 'venta') + '">' +
-          (o.tipo || '').toUpperCase() + '</span><span class="hi-fecha">' + fmtFecha(o.fecha) + '</span></div>' +
-        '<div class="hi-det">Importe ' + fmtArs(o.montoArs) + ' · ' + fmtBtc(o.cantidadBtc) + '</div>' +
-        '<div class="hi-det">Precio ' + fmtArs(o.precioArs) + ' · Comisión ' + fmtArs(o.comision) +
-          ' · Resultado ' + res + '</div>' +
-        '<div class="hi-det">Reserva ' + fmtArs(o.reservaAsignada) +
-          ' · Saldo ' + fmtArs(o.balanceDespues) + '</div>' +
-        '</div>';
-    }
-
-    async function cargarHistorial(reset) {
-      const cont = document.getElementById('histCompleto');
-      const btnMas = document.getElementById('btnMas');
-      if (reset) {
-        histOffset = 0;
-        cont.innerHTML = '';
-        btnMas.style.display = 'none';
-      }
-      btnMas.disabled = true;
-      try {
-        const d = await apiQuery(
-          'action=historial&limit=' + HIST_LIMIT + '&offset=' + histOffset
-        );
-        if (!d.exito) throw new Error(d.error || 'No se pudo cargar el historial');
-        if (d.items.length === 0 && histOffset === 0) {
-          cont.innerHTML = '<div class="muted">Sin operaciones aún</div>';
-        } else if (d.items.length > 0) {
-          cont.insertAdjacentHTML('beforeend', d.items.map(itemHistorial).join(''));
-        }
-        histOffset += d.items.length;
-        btnMas.style.display = d.hayMas ? 'block' : 'none';
-      } catch (err) {
-        cont.innerHTML = '<div class="muted" style="color:var(--danger)">Error: ' + err.message + '</div>';
-      } finally {
-        btnMas.disabled = false;
-      }
-    }
-
-    async function refrescar() {
-      try { const d = await api('estado'); if (d.estado) pintar(d.estado, d.persistencia); }
-      catch (err) { console.error(err); }
-    }
-
-    async function accion(a) {
-      try { const d = await api(a); if (d.estado) pintar(d.estado, d.persistencia); }
-      catch (err) { alert('Error: ' + err.message); }
-    }
-
-    document.getElementById('btnIniciar').onclick = () => accion('reanudar');
-    document.getElementById('btnPausar').onclick = () => accion('pausar');
-    document.getElementById('btnDetener').onclick = () => accion('detener');
-    document.getElementById('btnReiniciar').onclick = () => {
-      if (confirm('¿Reiniciar al saldo inicial? Se borra el historial.')) accion('reiniciar');
-    };
-    document.getElementById('btnVerHistorial').onclick = () => {
-      const card = document.getElementById('cardHistorialCompleto');
-      histAbierto = !histAbierto;
-      card.style.display = histAbierto ? 'block' : 'none';
-      if (histAbierto) cargarHistorial(true);
-    };
-    document.getElementById('btnMas').onclick = () => cargarHistorial(false);
-    document.getElementById('btnCsv').onclick = () => {
-      const a = document.createElement('a');
-      a.href = API + '?action=exportar_csv';
-      a.download = 'historial-bot-finanzas.csv';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    };
-    document.getElementById('btnEjecutar').onclick = async () => {
-      const b = document.getElementById('btnEjecutar'); const orig = b.textContent;
-      b.textContent='Ejecutando…'; b.disabled=true;
-      try {
-        const d = await api('ejecutar');
-        if (d.estado) pintar(d.estado, d.persistencia);
-        document.getElementById('decision').innerHTML = d.exito
-          ? '<b>'+d.decision+'</b> · '+(d.razon||'')+
-            '<br>BTC: '+fmtArs(d.precioArs)+' · '+fmtUsd(d.precioUsd)
-          : '<span style="color:var(--danger)">'+(d.mensaje || ('Error: '+d.error))+'</span>';
-        if (histAbierto) cargarHistorial(true);
-      } catch (err) {
-        document.getElementById('decision').textContent='Error: '+err.message;
-      } finally { b.textContent=orig; b.disabled=false; }
-    };
-
-    refrescar();
-    setInterval(refrescar, 20000);
+    const el=id=>document.getElementById(id);let state={};const esc=v=>String(v??'--').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
+    const api=async(path,opts={})=>{const base=sessionStorage.getItem('bfai:url'),token=sessionStorage.getItem('bfai:token');const r=await fetch(base+path,{...opts,headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json',...(opts.headers||{})}});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||'Error '+r.status);return r.headers.get('content-type')?.includes('json')?r.json():r.text()};
+    function notify(msg){el('toast').textContent=msg;el('toast').style.display='block';setTimeout(()=>el('toast').style.display='none',4500)}
+    function money(v,s=' USDT'){return v===null||v===undefined?'Pendiente':Number(v).toLocaleString('es-AR',{maximumFractionDigits:6})+s}
+    function render(s){state=s;const c=s.capital||{},m=s.metrics||{};el('subtitle').textContent=`${String(s.status||'--').toUpperCase()} · ${s.binance?.symbols||0} pares habilitados`;el('connection').textContent=s.binance?.connected?'Binance conectado':'Reconectando Binance';el('connectionDot').className='dot '+(s.binance?.connected?'ok':'');el('initialArs').textContent=money(c.initial_ars,' ARS');el('authorized').textContent=money(c.authorized_usdt);el('available').textContent=money(c.available_usdt);el('pnl').textContent=money(c.realized_pnl_usdt);el('reserve').textContent=money(c.reserve_usdt);el('opportunityCount').textContent=m.opportunities??'--';el('memory').textContent=m.rss_kib?Math.round(m.rss_kib/1024)+' MB':'--';el('mode').textContent=s.mode||'--';el('autoExecution').textContent=s.auto_execute?'Armada Testnet':'Deshabilitada';el('emergency').textContent=s.emergency_stop?'ACTIVA':'Inactiva';el('binance').textContent=s.binance?.connected?'Conectado':'Reconectando';el('setMode').textContent=s.mode||'--';el('setRate').textContent=c.usdt_ars_rate||'Pendiente';const fee=s.commission?.standardCommission;el('setFee').textContent=fee?`maker ${fee.maker} / taker ${fee.taker}`:'No disponible';el('agentRows').innerHTML=Object.entries(s.agents||{}).map(([n,v])=>`<div class="agent"><b>${esc(n.replaceAll('_',' '))}</b><span class="${v.includes('blocked')?'yellow':'green'}">${esc(v)}</span></div>`).join('')||'<p class="muted">Sin estado.</p>'}
+    async function refresh(){try{render(await api('/api/state'));const ops=await api('/api/opportunities');el('marketRows').innerHTML=(ops.items||[]).map(x=>`<tr><td>${esc(x.assets.join(' → '))}</td><td class="${Number(x.profit_percent)>=0?'green':'red'}">${Number(x.profit_percent).toFixed(4)}%</td><td>${money(x.final_amount)}</td><td>${money(x.liquidity_source_amount)}</td><td>${Math.round(x.book_age_ms)} ms</td></tr>`).join('')||'<tr><td colspan="5">Sin oportunidades rentables o cotizaciones completas todavía.</td></tr>';const h=await api('/api/history');el('eventRows').innerHTML=(h.events||[]).map(x=>`<tr><td>${esc(x.created_at)}</td><td>${esc(x.level)}</td><td>${esc(x.kind)}</td><td>${esc(x.detail)}</td></tr>`).join('')||'<tr><td colspan="4">Sin eventos.</td></tr>';el('orderRows').innerHTML=(h.orders||[]).map(x=>`<tr><td>${esc(x.created_at)}</td><td>${esc(x.symbol)}</td><td>${esc(x.state)}</td><td>${esc(x.exchange_order_id||x.client_order_id)}</td></tr>`).join('')||'<tr><td colspan="4">Sin órdenes registradas.</td></tr>'}catch(e){notify(e.message)}}
+    el('connect').onclick=async()=>{sessionStorage.setItem('bfai:url',el('backendUrl').value.replace(/\/$/,''));sessionStorage.setItem('bfai:token',el('token').value);try{await refresh();el('login').classList.add('hidden');el('app').classList.remove('hidden')}catch(e){el('loginStatus').textContent=e.message}};
+    document.querySelectorAll('.nav[data-page]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.nav,.page').forEach(x=>x.classList.remove('active'));b.classList.add('active');el(b.dataset.page).classList.add('active')});document.querySelectorAll('[data-command]').forEach(b=>b.onclick=async()=>{if(b.dataset.command==='emergency_stop'&&!confirm('¿Bloquear inmediatamente nuevas operaciones?'))return;try{await api('/api/control',{method:'POST',body:JSON.stringify({command:b.dataset.command})});await refresh()}catch(e){notify(e.message)}});el('refresh').onclick=async()=>{try{await api('/api/refresh-balance',{method:'POST'});await refresh()}catch(e){notify(e.message)}};el('testOrder').onclick=async()=>{if(!confirm('Confirmar orden ficticia de prueba en Binance Testnet.'))return;try{const r=await api('/api/test-order',{method:'POST',body:JSON.stringify({symbol:el('testSymbol').value,quote_amount:el('testAmount').value})});notify(`Orden ${r.order.status}: ${r.order.orderId}`);await refresh()}catch(e){notify(e.message)}};el('downloadCsv').onclick=async()=>{try{const csv=await api('/api/history.csv');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='bot-finanzas-events.csv';a.click()}catch(e){notify(e.message)}};el('logout').onclick=()=>{sessionStorage.clear();location.reload()};if(sessionStorage.getItem('bfai:url')&&sessionStorage.getItem('bfai:token')){el('backendUrl').value=sessionStorage.getItem('bfai:url');el('token').value=sessionStorage.getItem('bfai:token');el('connect').click()}setInterval(()=>{if(!el('app').classList.contains('hidden'))refresh()},10000);
   </script>
-</body>
-</html>
+</body></html>

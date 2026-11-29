@@ -1,8 +1,3 @@
 {
-  "crons": [
-    {
-      "path": "/api/ejecutar",
-      "schedule": "0 15 * * *"
-    }
-  ]
+  "cleanUrls": true
 }
