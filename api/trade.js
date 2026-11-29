@@ -27,6 +27,15 @@ class TradingEngine {
     this.historialOperaciones = [];
     this.ultimaFecha = null;
     this.estado = 'activo';
+    this.meta = {
+      ciclos: 0,
+      precioArs: null,
+      precioUsd: null,
+      tendenciaPct: null,
+      ultimaDecision: null,
+      razon: null,
+      ultimaEjecucion: null,
+    };
   }
 
   serialize() {
@@ -44,6 +53,7 @@ class TradingEngine {
       historialOperaciones: this.historialOperaciones,
       ultimaFecha: this.ultimaFecha,
       estado: this.estado,
+      meta: this.meta,
     };
   }
 
@@ -58,6 +68,7 @@ class TradingEngine {
     for (const f of fields) {
       if (obj[f] !== undefined) engine[f] = obj[f];
     }
+    if (obj.meta) engine.meta = { ...engine.meta, ...obj.meta };
     return engine;
   }
 
@@ -245,6 +256,14 @@ class TradingEngine {
       totalOperaciones: this.historialOperaciones.length,
       ultimasOperaciones: this.historialOperaciones.slice(-8),
       fechaUltimaActualizacion: new Date().toISOString(),
+      // Metadatos de actividad (para que se vea que el bot trabaja)
+      ciclos: this.meta.ciclos,
+      precioArs: this.meta.precioArs,
+      precioUsd: this.meta.precioUsd,
+      tendenciaPct: this.meta.tendenciaPct,
+      ultimaDecision: this.meta.ultimaDecision,
+      razonDecision: this.meta.razon,
+      ultimaEjecucion: this.meta.ultimaEjecucion,
     };
   }
 }

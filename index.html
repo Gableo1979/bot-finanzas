@@ -7,81 +7,91 @@
   <title>Bot Finanzas - Simulación</title>
   <style>
     :root {
-      --primary: #2d3748; --secondary: #718096; --accent: #38a169;
-      --danger: #e53e3e; --warning: #dd6b20; --light: #e2e8f0;
-      --bg: #f7fafc; --text: #1a2027; --card: #ffffff;
+      --primary:#2d3748; --secondary:#718096; --accent:#38a169; --danger:#e53e3e;
+      --warning:#dd6b20; --light:#e2e8f0; --bg:#f7fafc; --text:#1a2027; --card:#fff;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: var(--bg); color: var(--text); line-height: 1.5;
-      padding: 16px; max-width: 480px; margin: 0 auto;
-    }
-    h1 { font-size: 1.4rem; color: var(--primary); }
-    .sub { font-size: .8rem; color: var(--secondary); margin-bottom: 14px; }
-    .card { background: var(--card); border-radius: 10px; padding: 14px; margin-bottom: 12px;
-      box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-    .row { display: flex; justify-content: space-between; align-items: baseline;
-      padding: 5px 0; border-bottom: 1px solid var(--light); }
-    .row:last-child { border-bottom: none; }
-    .label { color: var(--secondary); font-size: .85rem; }
-    .val { font-weight: 700; font-size: 1rem; }
-    .val.pos { color: var(--accent); } .val.neg { color: var(--danger); }
-    .badge { display: inline-block; padding: 2px 10px; border-radius: 999px;
-      font-size: .75rem; font-weight: 700; }
-    .badge.sim { background: #bee3f8; color: #2a4365; }
-    .badge.activo { background: #c6f6d5; color: #22543d; }
-    .badge.pausado { background: #feebc8; color: #7b341e; }
-    .badge.detenido { background: #fed7d7; color: #742a2a; }
-    .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
-    button { padding: 12px; border: none; border-radius: 8px; font-size: .9rem;
-      font-weight: 700; cursor: pointer; transition: opacity .15s; }
-    button:active { opacity: .7; }
-    .b-start { background: var(--accent); color: #fff; }
-    .b-pause { background: var(--warning); color: #fff; }
-    .b-stop { background: var(--danger); color: #fff; }
-    .b-run { background: #3182ce; color: #fff; grid-column: span 2; }
-    .b-reset { background: var(--light); color: var(--primary); grid-column: span 2; }
-    .hist { max-height: 220px; overflow-y: auto; font-size: .78rem; }
-    .hist .item { padding: 6px 0; border-bottom: 1px solid var(--light); display: flex;
-      justify-content: space-between; gap: 8px; }
-    .hist .compra { color: var(--accent); } .hist .venta { color: var(--danger); }
-    .decision { padding: 10px; border-radius: 8px; background: #ebf8ff; margin-top: 8px;
-      font-size: .85rem; }
-    .warn { background: #fffaf0; border: 1px solid #f6ad55; color: #7b341e;
-      padding: 10px; border-radius: 8px; font-size: .8rem; margin-bottom: 12px; }
-    .muted { color: var(--secondary); font-size: .78rem; margin-top: 10px; text-align: center; }
-    .spin { display: inline-block; animation: spin 1s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+      background:var(--bg); color:var(--text); line-height:1.5; padding:16px; max-width:480px; margin:0 auto; }
+    h1 { font-size:1.4rem; color:var(--primary); }
+    .sub { font-size:.8rem; color:var(--secondary); margin-bottom:14px; }
+    .card { background:var(--card); border-radius:10px; padding:14px; margin-bottom:12px;
+      box-shadow:0 1px 3px rgba(0,0,0,.08); }
+    .row { display:flex; justify-content:space-between; align-items:baseline;
+      padding:5px 0; border-bottom:1px solid var(--light); gap:10px; }
+    .row:last-child { border-bottom:none; }
+    .label { color:var(--secondary); font-size:.85rem; }
+    .val { font-weight:700; font-size:1rem; text-align:right; }
+    .val.pos { color:var(--accent); } .val.neg { color:var(--danger); }
+    .badge { display:inline-block; padding:2px 10px; border-radius:999px; font-size:.75rem; font-weight:700; }
+    .badge.sim { background:#bee3f8; color:#2a4365; }
+    .badge.activo { background:#c6f6d5; color:#22543d; }
+    .badge.pausado { background:#feebc8; color:#7b341e; }
+    .badge.detenido { background:#fed7d7; color:#742a2a; }
+    .latido { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px;
+      background:#cbd5e0; vertical-align:middle; }
+    .latido.on { background:var(--accent); box-shadow:0 0 0 0 rgba(56,161,105,.7); animation:pulse 2s infinite; }
+    @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(56,161,105,.6);} 70%{box-shadow:0 0 0 8px rgba(56,161,105,0);} 100%{box-shadow:0 0 0 0 rgba(56,161,105,0);} }
+    .btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:14px 0; }
+    button { padding:12px; border:none; border-radius:8px; font-size:.9rem; font-weight:700; cursor:pointer; }
+    button:active { opacity:.7; }
+    .b-start{background:var(--accent);color:#fff;} .b-pause{background:var(--warning);color:#fff;}
+    .b-stop{background:var(--danger);color:#fff;} .b-run{background:#3182ce;color:#fff;grid-column:span 2;}
+    .b-reset{background:var(--light);color:var(--primary);grid-column:span 2;}
+    .hist { max-height:220px; overflow-y:auto; font-size:.78rem; }
+    .hist .item { padding:6px 0; border-bottom:1px solid var(--light); display:flex;
+      justify-content:space-between; gap:8px; }
+    .hist .compra{color:var(--accent);} .hist .venta{color:var(--danger);}
+    .decision { padding:10px; border-radius:8px; background:#ebf8ff; margin-top:8px; font-size:.85rem; }
+    .warn { background:#fffaf0; border:1px solid #f6ad55; color:#7b341e; padding:10px;
+      border-radius:8px; font-size:.8rem; margin-bottom:12px; }
+    .muted { color:var(--secondary); font-size:.78rem; margin-top:10px; text-align:center; }
+    .actividad { background:#f0fff4; border:1px solid #9ae6b4; border-radius:8px; padding:10px;
+      font-size:.82rem; margin-bottom:12px; }
   </style>
 </head>
 <body>
   <h1>Bot Finanzas <span class="badge sim" id="modo">SIMULACIÓN</span></h1>
-  <div class="sub">Datos reales de mercado · CoinGecko</div>
+  <div class="sub">BTC en pesos · datos reales de CoinGecko</div>
+
+  <div class="actividad" id="actividad">
+    <span class="latido" id="latido"></span><span id="latidoTxt">Verificando actividad…</span>
+  </div>
 
   <div class="warn" id="warn" style="display:none;"></div>
 
   <div class="card">
     <div class="row"><span class="label">Estado del bot</span>
       <span class="badge detenido" id="estadoBot">cargando…</span></div>
-    <div class="row"><span class="label">Saldo disponible</span>
+    <div class="row"><span class="label">Precio BTC (ARS)</span>
+      <span class="val" id="precioArs">--</span></div>
+    <div class="row"><span class="label">Precio BTC (USD)</span>
+      <span class="val" id="precioUsd">--</span></div>
+    <div class="row"><span class="label">Tendencia 24h</span>
+      <span class="val" id="tendencia">--</span></div>
+    <div class="row"><span class="label">Ciclos ejecutados</span>
+      <span class="val" id="ciclos">--</span></div>
+    <div class="row"><span class="label">Última ejecución</span>
+      <span class="val" id="ultimaEjecucion">--</span></div>
+  </div>
+
+  <div class="card">
+    <div class="row"><span class="label">Saldo disponible (ARS)</span>
       <span class="val" id="saldoArs">--</span></div>
-    <div class="row"><span class="label">Saldo en USDT</span>
-      <span class="val" id="saldoUsdt">--</span></div>
-    <div class="row"><span class="label">Capital invertido</span>
+    <div class="row"><span class="label">BTC en cartera</span>
+      <span class="val" id="btcQty">--</span></div>
+    <div class="row"><span class="label">Capital invertido (ARS)</span>
       <span class="val" id="capitalInvertido">--</span></div>
-    <div class="row"><span class="label">Ganancias netas</span>
+    <div class="row"><span class="label">Ganancias netas (ARS)</span>
       <span class="val" id="ganancias">--</span></div>
-    <div class="row"><span class="label">Reserva de ganancias</span>
+    <div class="row"><span class="label">Reserva de ganancias (ARS)</span>
       <span class="val" id="reserva">--</span></div>
-    <div class="row"><span class="label">Pérdida diaria acumulada</span>
+    <div class="row"><span class="label">Pérdida diaria (ARS)</span>
       <span class="val" id="perdidaDiaria">--</span></div>
     <div class="row"><span class="label">Posiciones abiertas</span>
       <span class="val" id="posiciones">--</span></div>
-    <div class="row"><span class="label">Comisiones totales</span>
+    <div class="row"><span class="label">Comisiones pagadas (ARS)</span>
       <span class="val" id="comisiones">--</span></div>
-    <div class="row"><span class="label">Última actualización</span>
-      <span class="val" id="actualizacion">--</span></div>
   </div>
 
   <div class="btns">
@@ -93,8 +103,8 @@
   </div>
 
   <div class="card">
-    <div class="label" style="margin-bottom:6px;">Última decisión del bot</div>
-    <div class="decision" id="decision">Sin ejecuciones todavía. Tocá “Ejecutar ciclo ahora”.</div>
+    <div class="label" style="margin-bottom:6px;">Última decisión</div>
+    <div class="decision" id="decision">Tocá “Ejecutar ciclo ahora” para ver el bot decidir.</div>
   </div>
 
   <div class="card">
@@ -102,28 +112,46 @@
     <div class="hist" id="historial"><div class="muted">Sin operaciones aún</div></div>
   </div>
 
-  <div class="muted" id="pie">Bot en modo simulación. No mueve dinero real.</div>
+  <div class="muted">Modo simulación. No mueve dinero real.</div>
 
   <script>
     const API = window.location.origin + '/api';
-
     const fmtArs = (n) => '$' + Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 });
-    const fmtUsdt = (n) => Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 6 }) + ' USDT';
+    const fmtUsd = (n) => 'US$' + Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 });
+    const fmtBtc = (n) => Number(n || 0).toFixed(8) + ' BTC';
 
     async function api(action, body) {
-      const url = API + '?action=' + action;
       const opts = body
-        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
-        : { method: 'GET' };
-      const res = await fetch(url, opts);
+        ? { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) }
+        : { method:'GET' };
+      const res = await fetch(API + '?action=' + action, opts);
       return res.json();
     }
 
-    function pintarEstado(e, persistencia) {
+    function hace(t) {
+      if (!t) return 'nunca';
+      const min = Math.floor((Date.now() - new Date(t).getTime()) / 60000);
+      if (min < 1) return 'recién';
+      if (min < 60) return 'hace ' + min + ' min';
+      const h = Math.floor(min / 60);
+      return 'hace ' + h + ' h ' + (min % 60) + ' min';
+    }
+
+    function pintar(e, persistencia) {
       document.getElementById('estadoBot').textContent = e.estado || '--';
       document.getElementById('estadoBot').className = 'badge ' + (e.estado || 'detenido');
+      document.getElementById('precioArs').textContent = e.precioArs ? fmtArs(e.precioArs) : '--';
+      document.getElementById('precioUsd').textContent = e.precioUsd ? fmtUsd(e.precioUsd) : '--';
+      const t = document.getElementById('tendencia');
+      if (e.tendenciaPct === null || e.tendenciaPct === undefined) { t.textContent = '--'; t.className = 'val'; }
+      else { t.textContent = (e.tendenciaPct >= 0 ? '+' : '') + e.tendenciaPct + '%';
+        t.className = 'val ' + (e.tendenciaPct >= 0 ? 'pos' : 'neg'); }
+      document.getElementById('ciclos').textContent = e.ciclos ?? 0;
+      document.getElementById('ultimaEjecucion').textContent =
+        e.ultimaEjecucion ? new Date(e.ultimaEjecucion).toLocaleString('es-AR') : '--';
+
       document.getElementById('saldoArs').textContent = fmtArs(e.saldoDisponibleArs);
-      document.getElementById('saldoUsdt').textContent = fmtUsdt(e.saldoUsdt);
+      document.getElementById('btcQty').textContent = fmtBtc(e.saldoUsdt);
       document.getElementById('capitalInvertido').textContent = fmtArs(e.capitalInvertido);
       const g = document.getElementById('ganancias');
       g.textContent = fmtArs(e.gananciasNetasRealizadas);
@@ -132,80 +160,76 @@
       document.getElementById('perdidaDiaria').textContent = fmtArs(e.perdidasDiariasAcumuladas);
       document.getElementById('posiciones').textContent = e.posicionesAbiertas + ' / ' + e.maxPosiciones;
       document.getElementById('comisiones').textContent = fmtArs(e.comisionesTotales);
-      document.getElementById('actualizacion').textContent =
-        e.fechaUltimaActualizacion ? new Date(e.fechaUltimaActualizacion).toLocaleString('es-AR') : '--';
+
+      // Latido: verde si ejecutó en los últimos 20 min
+      const lat = document.getElementById('latido');
+      const latTxt = document.getElementById('latidoTxt');
+      if (e.ultimaEjecucion) {
+        const min = (Date.now() - new Date(e.ultimaEjecucion).getTime()) / 60000;
+        if (min <= 20) { lat.className = 'latido on'; latTxt.textContent = 'Trabajando · última ejecución ' + hace(e.ultimaEjecucion); }
+        else { lat.className = 'latido'; latTxt.textContent = 'Sin ejecutar ' + hace(e.ultimaEjecucion) + ' (revisá el cron)'; }
+      } else {
+        lat.className = 'latido'; latTxt.textContent = 'Todavía no ejecutó ningún ciclo';
+      }
+
+      if (e.ultimaDecision) {
+        document.getElementById('decision').innerHTML =
+          '<b>' + e.ultimaDecision + '</b> · ' + (e.razonDecision || '');
+      }
 
       const hist = document.getElementById('historial');
       const ops = (e.ultimasOperaciones || []).slice().reverse();
-      if (ops.length === 0) {
-        hist.innerHTML = '<div class="muted">Sin operaciones aún</div>';
-      } else {
-        hist.innerHTML = ops.map(o => {
-          const cls = o.tipo === 'compra' ? 'compra' : 'venta';
-          const detalle = o.tipo === 'compra'
-            ? 'Compró ' + fmtArs(o.montoArs)
-            : 'Vendió · ' + (o.gananciaArs >= 0 ? '+' : '') + fmtArs(o.gananciaArs);
-          return `<div class="item"><span class="${cls}">${o.tipo.toUpperCase()}</span>` +
-                 `<span>${detalle}</span>` +
-                 `<span class="label">${new Date(o.fecha).toLocaleTimeString('es-AR')}</span></div>`;
-        }).join('');
-      }
+      if (ops.length === 0) hist.innerHTML = '<div class="muted">Sin operaciones aún</div>';
+      else hist.innerHTML = ops.map(o => {
+        const cls = o.tipo === 'compra' ? 'compra' : 'venta';
+        const det = o.tipo === 'compra'
+          ? 'Compró ' + fmtArs(o.montoArs)
+          : 'Vendió · ' + (o.gananciaArs >= 0 ? '+' : '') + fmtArs(o.gananciaArs);
+        return '<div class="item"><span class="'+cls+'">'+o.tipo.toUpperCase()+'</span>'+
+               '<span>'+det+'</span><span class="label">'+
+               new Date(o.fecha).toLocaleTimeString('es-AR')+'</span></div>';
+      }).join('');
 
       const warn = document.getElementById('warn');
       if (persistencia === false) {
-        warn.style.display = 'block';
-        warn.innerHTML = '<b>Aviso:</b> no hay base de datos (KV) configurada. ' +
-          'El saldo y las posiciones se reinician en cada visita. ' +
-          'Configurá Vercel KV para guardar el estado.';
-      } else {
-        warn.style.display = 'none';
-      }
+        warn.style.display='block';
+        warn.innerHTML='<b>Aviso:</b> sin base de datos (KV) el estado se reinicia en cada visita.';
+      } else warn.style.display='none';
     }
 
     async function refrescar() {
-      try {
-        const d = await api('estado');
-        if (d.estado) pintarEstado(d.estado, d.persistencia);
-      } catch (err) { console.error(err); }
+      try { const d = await api('estado'); if (d.estado) pintar(d.estado, d.persistencia); }
+      catch (err) { console.error(err); }
     }
 
-    async function accion(action) {
-      const btn = event && event.target ? event.target : null;
-      try {
-        const d = await api(action);
-        if (d.estado) pintarEstado(d.estado, d.persistencia);
-      } catch (err) { alert('Error: ' + err.message); }
+    async function accion(a) {
+      try { const d = await api(a); if (d.estado) pintar(d.estado, d.persistencia); }
+      catch (err) { alert('Error: ' + err.message); }
     }
 
     document.getElementById('btnIniciar').onclick = () => accion('reanudar');
     document.getElementById('btnPausar').onclick = () => accion('pausar');
     document.getElementById('btnDetener').onclick = () => accion('detener');
     document.getElementById('btnReiniciar').onclick = () => {
-      if (confirm('¿Reiniciar la simulación al saldo inicial? Se borra el historial.')) accion('reiniciar');
+      if (confirm('¿Reiniciar al saldo inicial? Se borra el historial.')) accion('reiniciar');
     };
     document.getElementById('btnEjecutar').onclick = async () => {
-      const b = document.getElementById('btnEjecutar');
-      const orig = b.textContent;
-      b.textContent = 'Ejecutando…'; b.disabled = true;
+      const b = document.getElementById('btnEjecutar'); const orig = b.textContent;
+      b.textContent='Ejecutando…'; b.disabled=true;
       try {
         const d = await api('ejecutar');
-        if (d.estado) pintarEstado(d.estado, d.persistencia);
-        const dec = document.getElementById('decision');
-        if (d.exito) {
-          dec.innerHTML = `<b>${d.decision}</b> · ${d.razon || ''}` +
-            (d.precioBtcUsd ? `<br>BTC: $${Number(d.precioBtcUsd).toLocaleString('es-AR')} USD` : '');
-        } else {
-          dec.innerHTML = `<span style="color:var(--danger)">Error: ${d.error}</span>`;
-        }
+        if (d.estado) pintar(d.estado, d.persistencia);
+        document.getElementById('decision').innerHTML = d.exito
+          ? '<b>'+d.decision+'</b> · '+(d.razon||'')+
+            '<br>BTC: '+fmtArs(d.precioArs)+' · '+fmtUsd(d.precioUsd)
+          : '<span style="color:var(--danger)">Error: '+d.error+'</span>';
       } catch (err) {
-        document.getElementById('decision').textContent = 'Error: ' + err.message;
-      } finally {
-        b.textContent = orig; b.disabled = false;
-      }
+        document.getElementById('decision').textContent='Error: '+err.message;
+      } finally { b.textContent=orig; b.disabled=false; }
     };
 
     refrescar();
-    setInterval(refrescar, 30000);
+    setInterval(refrescar, 20000);
   </script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 const { TradingEngine, DEFAULT_CONFIG } = require('./trade');
-const { getBtcUsdPrice, getUsdtUsdPrice, getBtcHistory } = require('./prices');
+const { getBtcPrice, getBtcHistoryArs } = require('./prices');
 
 const config = {
   initialBalanceArs: parseInt(process.env.INITIAL_BALANCE_ARS || '50000'),
@@ -62,73 +62,66 @@ function promedio(arr) {
   return arr.reduce((a, b) => a + b, 0) / arr.length;
 }
 
-// Estrategia explicable basada en promedios móviles reales de las últimas 24h
-function tomarDecision(engine, precios) {
-  const n = precios.length;
-  if (n < 6) return { decision: 'no_operar', razon: 'datos_insuficientes' };
+// Señal explicable: promedio corto (~1h) vs promedio largo (~24h), en ARS
+function tomarDecision(engine, preciosArs) {
+  const n = preciosArs.length;
+  if (n < 12) return { decision: 'no_operar', razon: 'datos_insuficientes' };
 
-  const longMA = promedio(precios);
-  const shortMA = promedio(precios.slice(-6));
+  const longMA = promedio(preciosArs);
+  const shortMA = promedio(preciosArs.slice(-12));
   const tendencia = (shortMA - longMA) / longMA;
-
   const tienePosiciones = engine.posicionesAbiertas.length > 0;
 
-  if (!tienePosiciones && tendencia > 0.005) {
-    return {
-      decision: 'comprar',
-      razon: `tendencia_alcista (${(tendencia * 100).toFixed(2)}%)`,
-      shortMA,
-      longMA,
-    };
+  if (!tienePosiciones && tendencia > 0.003) {
+    return { decision: 'comprar', razon: `tendencia_alcista ${(tendencia * 100).toFixed(2)}%`, tendencia };
   }
-  if (tienePosiciones && tendencia < -0.005) {
-    return {
-      decision: 'vender',
-      razon: `tendencia_bajista (${(tendencia * 100).toFixed(2)}%)`,
-      shortMA,
-      longMA,
-    };
+  if (tienePosiciones && tendencia < -0.003) {
+    return { decision: 'vender', razon: `tendencia_bajista ${(tendencia * 100).toFixed(2)}%`, tendencia };
   }
-  return {
-    decision: 'no_operar',
-    razon: `sin_señal (tendencia ${(tendencia * 100).toFixed(2)}%)`,
-    shortMA,
-    longMA,
-  };
+  return { decision: 'no_operar', razon: `sin_señal ${(tendencia * 100).toFixed(2)}%`, tendencia };
 }
 
 async function ejecutarCiclo(engine) {
-  const [btcUsd, usdtUsd, precios] = await Promise.all([
-    getBtcUsdPrice(),
-    getUsdtUsdPrice(),
-    getBtcHistory(1),
+  const [precio, preciosArs] = await Promise.all([
+    getBtcPrice(),
+    getBtcHistoryArs(1),
   ]);
 
-  if (btcUsd === null || !precios) {
+  if (!precio || !preciosArs) {
     return { exito: false, error: 'no_precios', estado: engine.getEstado() };
   }
 
-  const decision = tomarDecision(engine, precios);
+  const decision = tomarDecision(engine, preciosArs);
   let operacion = null;
 
   if (decision.decision === 'comprar') {
     const monto = Math.floor(engine.capitalDisponible * engine.config.positionSizePct);
     if (monto >= engine.config.minOrderArs) {
-      operacion = await engine.ejecutarCompra('BTC/USDT', btcUsd, monto);
+      operacion = await engine.ejecutarCompra('BTC/ARS', precio.ars, monto);
     } else {
       decision.razon += ' | monto_bajo_minimo';
     }
   } else if (decision.decision === 'vender') {
     const pos = engine.posicionesAbiertas[0];
     if (pos) {
-      operacion = await engine.ejecutarVenta('BTC/USDT', btcUsd, pos.cantidadUsdt);
+      operacion = await engine.ejecutarVenta('BTC/ARS', precio.ars, pos.cantidadUsdt);
     }
   }
 
+  // Actualizar metadatos de actividad
+  engine.meta.ciclos = (engine.meta.ciclos || 0) + 1;
+  engine.meta.precioArs = precio.ars;
+  engine.meta.precioUsd = precio.usd;
+  engine.meta.tendenciaPct = decision.tendencia !== undefined
+    ? Number((decision.tendencia * 100).toFixed(3)) : null;
+  engine.meta.ultimaDecision = decision.decision;
+  engine.meta.razon = decision.razon;
+  engine.meta.ultimaEjecucion = new Date().toISOString();
+
   return {
     exito: true,
-    precioBtcUsd: btcUsd,
-    precioUsdtUsd: usdtUsd,
+    precioArs: precio.ars,
+    precioUsd: precio.usd,
     decision: decision.decision,
     razon: decision.razon,
     operacion,
@@ -181,7 +174,6 @@ async function handler(request, response) {
       return response.status(200).json({ exito: true, mensaje: 'Configuración actualizada', estado: engine.getEstado(), persistencia: KV_ENABLED });
     }
 
-    // acción por defecto: estado
     return response.status(200).json({
       exito: true,
       estado: engine.getEstado(),
