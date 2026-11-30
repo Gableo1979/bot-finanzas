@@ -4,6 +4,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from backend.strategy import Book, TriangularStrategy
+from backend.binance import BinanceSpotTestnet
 from backend.execution import CycleState, ExecutionCycle
 from backend.service import BotService
 
@@ -49,6 +50,23 @@ class TriangularStrategyTests(unittest.TestCase):
         self.assertEqual(profile["level"], 5)
         self.assertTrue(profile["allows_estimated_loss"])
         self.assertEqual(profile["min_net_profit_percent"], "-0.40")
+
+
+class BinanceOrderFormattingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_market_orders_quantize_decimal_amounts(self):
+        exchange = BinanceSpotTestnet.__new__(BinanceSpotTestnet)
+        captured = []
+
+        async def fake_request(method, endpoint, params=None, signed=False):
+            captured.append(params)
+            return {}
+
+        exchange._request = fake_request
+        await exchange.market_buy("BNBUSDT", Decimal("15.64680773828523504634584452"), "buy")
+        await exchange.market_sell("BNBUSDT", Decimal("0.123456789123"), "sell")
+
+        self.assertEqual(captured[0]["quoteOrderQty"], "15.64680773")
+        self.assertEqual(captured[1]["quantity"], "0.12345678")
 
 
 if __name__ == "__main__":
