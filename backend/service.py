@@ -162,6 +162,8 @@ class BotService:
             return amount
         step = Decimal(lot["stepSize"])
         minimum = Decimal(lot["minQty"])
+        if step <= 0:
+            return amount
         quantity = (amount // step) * step
         if quantity < minimum:
             raise ValueError("Cantidad inferior al minimo del mercado")

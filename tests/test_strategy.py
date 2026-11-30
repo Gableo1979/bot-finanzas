@@ -51,6 +51,13 @@ class TriangularStrategyTests(unittest.TestCase):
         self.assertTrue(profile["allows_estimated_loss"])
         self.assertEqual(profile["min_net_profit_percent"], "-0.40")
 
+    def test_quantity_for_symbol_handles_zero_step(self):
+        symbol = {"filters": [{"filterType": "MARKET_LOT_SIZE", "stepSize": "0.00000000", "minQty": "0.00000000"}]}
+
+        quantity = BotService._quantity_for_symbol(Decimal("10.123456789"), symbol)
+
+        self.assertEqual(quantity, Decimal("10.123456789"))
+
 
 class BinanceOrderFormattingTests(unittest.IsolatedAsyncioTestCase):
     async def test_market_orders_quantize_decimal_amounts(self):
