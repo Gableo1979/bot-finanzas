@@ -56,7 +56,14 @@ class TriangularStrategyTests(unittest.TestCase):
 
         quantity = BotService._quantity_for_symbol(Decimal("10.123456789"), symbol)
 
-        self.assertEqual(quantity, Decimal("10.123456789"))
+        self.assertEqual(quantity, Decimal("10.12345678"))
+
+    def test_quantity_for_symbol_floors_to_step(self):
+        symbol = {"filters": [{"filterType": "LOT_SIZE", "stepSize": "0.00000100", "minQty": "0.00000100"}]}
+
+        quantity = BotService._quantity_for_symbol(Decimal("0.00025925"), symbol)
+
+        self.assertEqual(quantity, Decimal("0.00025900"))
 
     def test_liquidity_is_converted_to_usdt(self):
         strategy = TriangularStrategy(Decimal("0.001"))

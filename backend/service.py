@@ -5,7 +5,7 @@ import resource
 import time
 import uuid
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Decimal, ROUND_DOWN
 from typing import Any
 
 from .binance import BinanceSpotTestnet
@@ -157,13 +157,13 @@ class BotService:
     @staticmethod
     def _quantity_for_symbol(amount: Decimal, symbol: dict) -> Decimal:
         filters = {item["filterType"]: item for item in symbol.get("filters", [])}
-        lot = filters.get("MARKET_LOT_SIZE") or filters.get("LOT_SIZE")
+        lot = filters.get("LOT_SIZE") or filters.get("MARKET_LOT_SIZE")
         if not lot:
             return amount
-        step = Decimal(lot["stepSize"])
-        minimum = Decimal(lot["minQty"])
+        step = Decimal(lot.get("stepSize", "0") or "0")
+        minimum = Decimal(lot.get("minQty", "0") or "0")
         if step <= 0:
-            return amount
+            return amount.quantize(Decimal("0.00000001"), rounding=ROUND_DOWN)
         quantity = (amount // step) * step
         if quantity < minimum:
             raise ValueError("Cantidad inferior al minimo del mercado")
