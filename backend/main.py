@@ -62,6 +62,10 @@ class TestOrderRequest(BaseModel):
     quote_amount: Decimal = Field(gt=0, le=25)
 
 
+class RiskProfileRequest(BaseModel):
+    level: int = Field(ge=1, le=5)
+
+
 @app.get("/health")
 async def health() -> dict:
     return {"ok": True, "mode": settings.trading_mode, "live_trading": False, "scanner_connected": service.scanner.connected}
@@ -95,6 +99,14 @@ async def history_csv() -> Response:
 async def control(body: CommandRequest) -> dict:
     try:
         return {"status": service.command(body.command)}
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+
+@app.post("/api/risk-profile", dependencies=[Depends(require_admin)])
+async def risk_profile(body: RiskProfileRequest) -> dict:
+    try:
+        return {"risk": service.set_risk_level(body.level)}
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
 

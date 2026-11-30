@@ -1,9 +1,11 @@
 import time
 import unittest
 from decimal import Decimal
+from types import SimpleNamespace
 
 from backend.strategy import Book, TriangularStrategy
 from backend.execution import CycleState, ExecutionCycle
+from backend.service import BotService
 
 
 class TriangularStrategyTests(unittest.TestCase):
@@ -34,6 +36,19 @@ class TriangularStrategyTests(unittest.TestCase):
         cycle.transition(CycleState.FIRST_ORDER_SUBMITTED)
         cycle.transition(CycleState.FIRST_ORDER_FILLED)
         self.assertEqual(cycle.state, CycleState.FIRST_ORDER_FILLED)
+
+    def test_risk_level_five_is_testnet_experimental(self):
+        database = SimpleNamespace(set_state=lambda *_: None, event=lambda *_: None)
+        service = BotService.__new__(BotService)
+        service.database = database
+        service.settings = SimpleNamespace(trading_mode="testnet")
+        service.risk_level = 2
+
+        profile = service.set_risk_level(5)
+
+        self.assertEqual(profile["level"], 5)
+        self.assertTrue(profile["allows_estimated_loss"])
+        self.assertEqual(profile["min_net_profit_percent"], "-0.40")
 
 
 if __name__ == "__main__":

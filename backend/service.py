@@ -16,6 +16,15 @@ from .scanner import MarketScanner
 from .strategy import TriangularStrategy
 
 
+RISK_PROFILES = {
+    1: {"name": "Conservador", "min_profit": Decimal("0.20"), "max_exposure": Decimal("15")},
+    2: {"name": "Moderado", "min_profit": Decimal("0.15"), "max_exposure": Decimal("25")},
+    3: {"name": "Dinámico", "min_profit": Decimal("0.05"), "max_exposure": Decimal("35")},
+    4: {"name": "Alto", "min_profit": Decimal("0.00"), "max_exposure": Decimal("45")},
+    5: {"name": "Experimental Testnet", "min_profit": Decimal("-0.40"), "max_exposure": Decimal("50")},
+}
+
+
 class BotService:
     def __init__(self, settings: Settings, database: Database) -> None:
         self.settings = settings
@@ -32,6 +41,10 @@ class BotService:
         self.last_scan_at: float | None = None
         self.last_balance_at: str | None = database.get_state("last_balance_at")
         self.last_error: str | None = None
+        stored_risk_level = database.get_state("risk_level", 2)
+        self.risk_level = int(stored_risk_level) if str(stored_risk_level).isdigit() else 2
+        if self.risk_level not in RISK_PROFILES:
+            self.risk_level = 2
         self._supervisor: asyncio.Task | None = None
         self._stop = asyncio.Event()
         self._last_persisted_route: tuple[str, ...] | None = None
@@ -103,6 +116,26 @@ class BotService:
             return None
         return min(configured, available) if self.settings.trading_mode == "testnet" else configured
 
+    def risk_profile(self) -> dict[str, Any]:
+        profile = RISK_PROFILES[self.risk_level]
+        return {
+            "level": self.risk_level,
+            "name": profile["name"],
+            "min_net_profit_percent": str(profile["min_profit"]),
+            "max_trade_exposure_percent": str(profile["max_exposure"]),
+            "allows_estimated_loss": profile["min_profit"] < 0,
+        }
+
+    def set_risk_level(self, level: int) -> dict[str, Any]:
+        if self.settings.trading_mode != "testnet":
+            raise ValueError("Los perfiles de riesgo solo se pueden cambiar en Testnet.")
+        if level not in RISK_PROFILES:
+            raise ValueError("El nivel de riesgo debe estar entre 1 y 5.")
+        self.risk_level = level
+        self.database.set_state("risk_level", level)
+        self.database.event("WARNING", "risk_profile", f"Nivel {level}: {RISK_PROFILES[level]['name']}")
+        return self.risk_profile()
+
     def risk_decision(self, opportunity: dict[str, Any]) -> tuple[bool, str | None]:
         if self.status != "running":
             return False, "bot_not_running"
@@ -110,12 +143,13 @@ class BotService:
             return False, "emergency_stop"
         if opportunity["book_age_ms"] > 3000:
             return False, "stale_quotes"
-        if opportunity["profit_percent"] < self.settings.min_net_profit_percent:
+        profile = RISK_PROFILES[self.risk_level]
+        if opportunity["profit_percent"] < profile["min_profit"]:
             return False, "net_profit_below_threshold"
         capital = self.authorized_capital_usdt()
         if capital is None:
             return False, "usdt_ars_rate_required"
-        exposure = capital * self.settings.max_trade_exposure_percent / Decimal("100")
+        exposure = capital * profile["max_exposure"] / Decimal("100")
         if exposure <= 0 or opportunity["liquidity_source_amount"] < exposure:
             return False, "insufficient_liquidity"
         return True, None
@@ -141,7 +175,7 @@ class BotService:
                 return
             capital = self.authorized_capital_usdt()
             assert capital is not None
-            amount = capital * self.settings.max_trade_exposure_percent / Decimal("100")
+            amount = capital * RISK_PROFILES[self.risk_level]["max_exposure"] / Decimal("100")
             cycle = ExecutionCycle(route=tuple(opportunity["assets"]), initial_amount=str(amount))
             self.database.cycle(cycle.id, cycle.state, list(cycle.route), str(amount))
             try:
@@ -238,6 +272,7 @@ class BotService:
             "status": self.status,
             "emergency_stop": self.emergency_stop,
             "auto_execute": self.settings.auto_execute,
+            "risk": self.risk_profile(),
             "live_trading": False,
             "started_at": self.started_at,
             "binance": {"connected": self.scanner.connected, "last_error": self.scanner.last_error, "symbols": len(self.strategy.symbols)},
