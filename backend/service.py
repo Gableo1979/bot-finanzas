@@ -202,8 +202,12 @@ class BotService:
                     cycle.transition(filled)
                     self.database.order(cycle.id, client_order_id, leg["symbol"], side, "filled", str(amount), order.get("executedQty"), str(order.get("orderId")))
                     self.database.cycle(cycle.id, cycle.state, list(cycle.route), cycle.initial_amount, str(amount))
-                await self.refresh_balances()
                 self.database.event("INFO", "cycle_completed", cycle.id)
+                try:
+                    await self.refresh_balances()
+                except Exception as balance_error:
+                    self.last_error = type(balance_error).__name__
+                    self.database.event("WARNING", "cycle_balance_refresh_failed", self.last_error)
             except Exception as error:
                 # No reversal is sent automatically: balances must be reconciled before handling a residual asset.
                 cycle.state = CycleState.RECONCILIATION_REQUIRED
