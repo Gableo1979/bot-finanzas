@@ -180,6 +180,7 @@ class BotService:
             amount = capital * RISK_PROFILES[self.risk_level]["max_exposure"] / Decimal("100")
             cycle = ExecutionCycle(route=tuple(opportunity["assets"]), initial_amount=str(amount))
             self.database.cycle(cycle.id, cycle.state, list(cycle.route), str(amount))
+            order_issue = None
             try:
                 for index, leg in enumerate(opportunity["legs"]):
                     symbol = self.strategy.symbols[leg["symbol"]]
@@ -189,18 +190,20 @@ class BotService:
                     filled = (CycleState.FIRST_ORDER_FILLED, CycleState.SECOND_ORDER_FILLED, CycleState.COMPLETED)[index]
                     cycle.transition(submitted)
                     self.database.cycle(cycle.id, cycle.state, list(cycle.route), cycle.initial_amount)
-                    self.database.order(cycle.id, client_order_id, leg["symbol"], side, "submitted", str(amount))
+                    requested = amount if side == "BUY" else self._quantity_for_symbol(amount, symbol)
+                    self.database.order(cycle.id, client_order_id, leg["symbol"], side, "submitted", str(requested))
                     if side == "BUY":
-                        order = await self.exchange.market_buy(leg["symbol"], amount, client_order_id)
-                        amount = Decimal(order["executedQty"])
+                        order = await self.exchange.market_buy(leg["symbol"], requested, client_order_id)
                     else:
-                        quantity = self._quantity_for_symbol(amount, symbol)
-                        order = await self.exchange.market_sell(leg["symbol"], quantity, client_order_id)
-                        amount = Decimal(order["cummulativeQuoteQty"])
-                    if order.get("status") != "FILLED":
-                        raise RuntimeError(f"Orden {index + 1} no confirmada: {order.get('status', 'UNKNOWN')}")
+                        order = await self.exchange.market_sell(leg["symbol"], requested, client_order_id)
+                    status = order.get("status") or "UNKNOWN"
+                    exchange_id = order.get("orderId")
+                    self.database.order(cycle.id, client_order_id, leg["symbol"], side, status.lower(), str(requested), order.get("executedQty"), str(exchange_id) if exchange_id is not None else None)
+                    if status != "FILLED":
+                        order_issue = f"Orden {index + 1}: {side} {leg['symbol']} {status}; ejecutado: {order.get('executedQty', '?')}; referencia: {client_order_id}"
+                        raise RuntimeError(order_issue)
+                    amount = Decimal(order["executedQty"] if side == "BUY" else order["cummulativeQuoteQty"])
                     cycle.transition(filled)
-                    self.database.order(cycle.id, client_order_id, leg["symbol"], side, "filled", str(amount), order.get("executedQty"), str(order.get("orderId")))
                     self.database.cycle(cycle.id, cycle.state, list(cycle.route), cycle.initial_amount, str(amount))
                 self.database.event("INFO", "cycle_completed", cycle.id)
                 try:
@@ -211,7 +214,7 @@ class BotService:
             except Exception as error:
                 # No reversal is sent automatically: balances must be reconciled before handling a residual asset.
                 cycle.state = CycleState.RECONCILIATION_REQUIRED
-                cycle.error = type(error).__name__
+                cycle.error = order_issue or type(error).__name__
                 self.status = "paused"
                 self.database.set_state("status", self.status)
                 self.database.cycle(cycle.id, cycle.state, list(cycle.route), cycle.initial_amount, str(amount), cycle.error)

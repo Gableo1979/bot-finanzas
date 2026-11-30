@@ -1,10 +1,13 @@
+import asyncio
 import time
 import unittest
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from backend.strategy import Book, TriangularStrategy
 from backend.binance import BinanceSpotTestnet
+from backend.database import Database
 from backend.execution import CycleState, ExecutionCycle
 from backend.service import BotService
 
@@ -86,6 +89,34 @@ class TriangularStrategyTests(unittest.TestCase):
 
 
 class BinanceOrderFormattingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_expired_last_sale_records_exchange_result_and_pauses(self):
+        db = Database(":memory:")
+        self.addCleanup(db.close)
+        service = BotService.__new__(BotService)
+        service.database, service._execution_lock = db, asyncio.Lock()
+        service.status, service.emergency_stop, service.risk_level = "running", False, 5
+        service.authorized_capital_usdt = lambda: Decimal("30")
+        service.refresh_balances = AsyncMock()
+        symbols = ["SOLUSDT", "SOLBTC", "BTCUSDT"]
+        service.strategy = SimpleNamespace(symbols={s: {} for s in symbols})
+        service.exchange = SimpleNamespace(
+            market_buy=AsyncMock(return_value={"status": "FILLED", "executedQty": "0.217", "orderId": 1}),
+            market_sell=AsyncMock(side_effect=[
+                {"status": "FILLED", "executedQty": "0.217", "cummulativeQuoteQty": "0.00025", "orderId": 2},
+                {"status": "EXPIRED", "executedQty": "0", "cummulativeQuoteQty": "0", "orderId": 3},
+            ]),
+        )
+        await service.execute_cycle({
+            "assets": ("USDT", "SOL", "BTC", "USDT"), "profit_percent": Decimal("0"),
+            "liquidity_source_amount": Decimal("100"), "book_age_ms": 100,
+            "legs": [{"symbol": s, "side": side} for s, side in zip(symbols, ("BUY", "SELL", "SELL"))],
+        })
+        orders = db.recent("orders", 3)
+        self.assertEqual([o["state"] for o in orders], ["expired", "filled", "filled"])
+        self.assertEqual((orders[0]["executed_qty"], orders[0]["exchange_order_id"]), ("0", "3"))
+        self.assertEqual(service.status, "paused")
+        self.assertIn("SELL BTCUSDT EXPIRED", db.recent("events", 1)[0]["detail"])
+
     async def test_market_orders_quantize_decimal_amounts(self):
         exchange = BinanceSpotTestnet.__new__(BinanceSpotTestnet)
         captured = []
