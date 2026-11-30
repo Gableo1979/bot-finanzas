@@ -76,7 +76,13 @@ class TriangularStrategy:
                     amount_two = amount_one * second.rate
                     final = amount_two * third.rate
                     profit_pct = ((final / capital) - Decimal("1")) * Decimal("100")
-                    liquidity = min(first.available_source, second.available_source, third.available_source)
+                    if first.rate <= 0 or second.rate <= 0:
+                        continue
+                    liquidity = min(
+                        first.available_source,
+                        second.available_source / first.rate,
+                        third.available_source / (first.rate * second.rate),
+                    )
                     results.append({
                         "assets": assets,
                         "legs": [edge.__dict__ for edge in (first, second, third)],

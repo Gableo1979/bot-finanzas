@@ -58,6 +58,25 @@ class TriangularStrategyTests(unittest.TestCase):
 
         self.assertEqual(quantity, Decimal("10.123456789"))
 
+    def test_liquidity_is_converted_to_usdt(self):
+        strategy = TriangularStrategy(Decimal("0.001"))
+        strategy.symbols = {
+            "BTCUSDT": {"symbol": "BTCUSDT", "baseAsset": "BTC", "quoteAsset": "USDT"},
+            "ETHBTC": {"symbol": "ETHBTC", "baseAsset": "ETH", "quoteAsset": "BTC"},
+            "ETHUSDT": {"symbol": "ETHUSDT", "baseAsset": "ETH", "quoteAsset": "USDT"},
+        }
+        now = time.monotonic()
+        books = {
+            "BTCUSDT": Book("BTCUSDT", Decimal("100"), Decimal("100"), Decimal("10"), Decimal("10"), now),
+            "ETHBTC": Book("ETHBTC", Decimal("2"), Decimal("2"), Decimal("0.5"), Decimal("0.5"), now),
+            "ETHUSDT": Book("ETHUSDT", Decimal("205"), Decimal("205"), Decimal("10"), Decimal("10"), now),
+        }
+        opportunities = strategy.evaluate(books, Decimal("1000"))
+        self.assertTrue(opportunities)
+        route = next(item for item in opportunities if item["assets"] == ("USDT", "BTC", "ETH", "USDT"))
+        self.assertGreater(route["liquidity_source_amount"], Decimal("50"))
+        self.assertLess(route["liquidity_source_amount"], Decimal("200"))
+
 
 class BinanceOrderFormattingTests(unittest.IsolatedAsyncioTestCase):
     async def test_market_orders_quantize_decimal_amounts(self):
