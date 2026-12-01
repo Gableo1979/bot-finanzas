@@ -359,7 +359,7 @@ class BotService:
             "risk": self.risk_profile(),
             "live_trading": False,
             "started_at": self.started_at,
-            "binance": {"connected": self.scanner.connected, "last_error": self.scanner.last_error, "symbols": len(self.strategy.symbols)},
+            "binance": {"connected": self.scanner.connected, "last_error": self.scanner.last_error, "symbols": len(self.strategy.symbols), "fresh_books": self.scanner.fresh_book_count()},
             "capital": {
                 "initial_ars": str(self.settings.initial_capital_ars),
                 "usdt_ars_rate": str(self.settings.usdt_ars_rate) if self.settings.usdt_ars_rate else None,
