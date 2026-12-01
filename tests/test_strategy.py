@@ -51,8 +51,8 @@ class TriangularStrategyTests(unittest.TestCase):
         profile = service.set_risk_level(5)
 
         self.assertEqual(profile["level"], 5)
-        self.assertTrue(profile["allows_estimated_loss"])
-        self.assertEqual(profile["min_net_profit_percent"], "-0.40")
+        self.assertFalse(profile["allows_estimated_loss"])
+        self.assertEqual(profile["min_net_profit_percent"], "0")
 
     def test_quantity_for_symbol_handles_zero_step(self):
         symbol = {"filters": [{"filterType": "MARKET_LOT_SIZE", "stepSize": "0.00000000", "minQty": "0.00000000"}]}
