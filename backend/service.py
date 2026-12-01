@@ -50,6 +50,27 @@ class BotService:
         self._last_persisted_route: tuple[str, ...] | None = None
         self._execution_lock = asyncio.Lock()
         self.instance_id = uuid.uuid4().hex
+        # A new, isolated 50,000 ARS experiment starts when this version first boots.
+        # Older Testnet trades belong to the shared exchange account, not this budget.
+        self.experiment_started_at = database.get_state("experiment_started_at")
+        if not self.experiment_started_at:
+            self.experiment_started_at = database.now()
+            database.set_state("experiment_started_at", self.experiment_started_at)
+
+    def experiment_result(self, since: str | None = None) -> dict[str, Any]:
+        start = max(self.experiment_started_at, since or self.experiment_started_at)
+        row = self.database.connection.execute(
+            "SELECT COUNT(*) AS count, "
+            "SUM(CAST(final_amount AS REAL) - CAST(initial_amount AS REAL)) AS pnl, "
+            "SUM(CASE WHEN CAST(final_amount AS REAL) > CAST(initial_amount AS REAL) "
+            "THEN CAST(final_amount AS REAL) - CAST(initial_amount AS REAL) ELSE 0 END) AS gains, "
+            "SUM(CASE WHEN CAST(final_amount AS REAL) < CAST(initial_amount AS REAL) "
+            "THEN CAST(initial_amount AS REAL) - CAST(final_amount AS REAL) ELSE 0 END) AS losses "
+            "FROM cycles WHERE state = 'completed' AND final_amount IS NOT NULL AND created_at >= ?",
+            (start,),
+        ).fetchone()
+        return {"count": row["count"], "pnl": Decimal(str(row["pnl"] or 0)),
+                "gains": Decimal(str(row["gains"] or 0)), "losses": Decimal(str(row["losses"] or 0))}
 
     async def initialize(self) -> None:
         try:
@@ -114,7 +135,8 @@ class BotService:
         available = Decimal(self.balances.get("USDT", {}).get("free", "0"))
         if configured is None:
             return None
-        return min(configured, available) if self.settings.trading_mode == "testnet" else configured
+        virtual_balance = max(Decimal("0"), configured + self.experiment_result()["pnl"])
+        return min(virtual_balance, available) if self.settings.trading_mode == "testnet" else virtual_balance
 
     def risk_profile(self) -> dict[str, Any]:
         profile = RISK_PROFILES[self.risk_level]
@@ -141,6 +163,14 @@ class BotService:
             return False, "bot_not_running"
         if self.emergency_stop:
             return False, "emergency_stop"
+        initial = self.settings.operating_capital_usdt
+        if initial is None:
+            return False, "usdt_ars_rate_required"
+        today = datetime.now(UTC).date().isoformat()
+        if self.experiment_result(today)["pnl"] <= -(initial * self.settings.max_daily_loss_percent / Decimal("100")):
+            return False, "daily_loss_limit"
+        if opportunity["profit_percent"] <= 0:
+            return False, "nonpositive_expected_result"
         if opportunity["book_age_ms"] > 3000:
             return False, "stale_quotes"
         profile = RISK_PROFILES[self.risk_level]
@@ -274,18 +304,9 @@ class BotService:
 
     def state(self) -> dict[str, Any]:
         rss_kib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-        # Completed cycles store the executed starting and ending quote amounts.
-        # This is a gross trading result; Binance commissions are not persisted.
-        pnl_row = self.database.connection.execute(
-            "SELECT COUNT(*) AS count, "
-            "SUM(CAST(final_amount AS REAL) - CAST(initial_amount AS REAL)) AS pnl, "
-            "SUM(CASE WHEN CAST(final_amount AS REAL) > CAST(initial_amount AS REAL) "
-            "THEN CAST(final_amount AS REAL) - CAST(initial_amount AS REAL) ELSE 0 END) AS gains, "
-            "SUM(CASE WHEN CAST(final_amount AS REAL) < CAST(initial_amount AS REAL) "
-            "THEN CAST(initial_amount AS REAL) - CAST(final_amount AS REAL) ELSE 0 END) AS losses "
-            "FROM cycles WHERE state = 'completed' AND final_amount IS NOT NULL"
-        ).fetchone()
-        gross_cycle_pnl = Decimal(str(pnl_row["pnl"] or 0))
+        experiment = self.experiment_result()
+        initial = self.settings.operating_capital_usdt
+        virtual_balance = max(Decimal("0"), initial + experiment["pnl"]) if initial is not None else None
         relevant_assets = {"USDT", "BTC", "ETH", "BNB", "SOL", "USDC", "ARS"}
         balance_summary = {asset: balance for asset, balance in self.balances.items() if asset in relevant_assets}
         return {
@@ -301,14 +322,18 @@ class BotService:
                 "initial_ars": str(self.settings.initial_capital_ars),
                 "usdt_ars_rate": str(self.settings.usdt_ars_rate) if self.settings.usdt_ars_rate else None,
                 "authorized_usdt": str(self.authorized_capital_usdt()) if self.authorized_capital_usdt() is not None else None,
-                "available_usdt": self.balances.get("USDT", {}).get("free"),
+                "available_usdt": str(virtual_balance) if virtual_balance is not None else None,
+                "testnet_account_available_usdt": self.balances.get("USDT", {}).get("free"),
+                "experiment_started_at": self.experiment_started_at,
+                "experiment_initial_usdt": str(initial) if initial is not None else None,
+                "virtual_capital": True,
                 "reserve_usdt": "0",
                 "realized_pnl_usdt": None,
-                "gross_cycle_pnl_usdt": str(gross_cycle_pnl),
-                "gross_cycle_gains_usdt": str(Decimal(str(pnl_row["gains"] or 0))),
-                "gross_cycle_losses_usdt": str(Decimal(str(pnl_row["losses"] or 0))),
-                "completed_cycles": pnl_row["count"],
-                "pnl_note": "Resultado bruto de ciclos completados, antes de comisiones y saldos residuales.",
+                "gross_cycle_pnl_usdt": str(experiment["pnl"]),
+                "gross_cycle_gains_usdt": str(experiment["gains"]),
+                "gross_cycle_losses_usdt": str(experiment["losses"]),
+                "completed_cycles": experiment["count"],
+                "pnl_note": "Experimento de 50.000 ARS: resultado bruto de ordenes Testnet desde la fecha de inicio, antes de comisiones.",
             },
             "balances": {"asset_count": len(self.balances), "relevant": balance_summary},
             "commission": self.commissions,
