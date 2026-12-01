@@ -1,5 +1,3 @@
-mkdir: cannot create directory ‘/data/data/com.termux’: Permission denied
-cp: cannot stat '/data/data/com.termux/files/usr/share/examples/termux/termux.properties': No such file or directory
 from __future__ import annotations
 
 import asyncio
