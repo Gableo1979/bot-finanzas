@@ -277,7 +277,12 @@ class BotService:
         # Completed cycles store the executed starting and ending quote amounts.
         # This is a gross trading result; Binance commissions are not persisted.
         pnl_row = self.database.connection.execute(
-            "SELECT COUNT(*) AS count, SUM(CAST(final_amount AS REAL) - CAST(initial_amount AS REAL)) AS pnl "
+            "SELECT COUNT(*) AS count, "
+            "SUM(CAST(final_amount AS REAL) - CAST(initial_amount AS REAL)) AS pnl, "
+            "SUM(CASE WHEN CAST(final_amount AS REAL) > CAST(initial_amount AS REAL) "
+            "THEN CAST(final_amount AS REAL) - CAST(initial_amount AS REAL) ELSE 0 END) AS gains, "
+            "SUM(CASE WHEN CAST(final_amount AS REAL) < CAST(initial_amount AS REAL) "
+            "THEN CAST(initial_amount AS REAL) - CAST(final_amount AS REAL) ELSE 0 END) AS losses "
             "FROM cycles WHERE state = 'completed' AND final_amount IS NOT NULL"
         ).fetchone()
         gross_cycle_pnl = Decimal(str(pnl_row["pnl"] or 0))
@@ -300,6 +305,8 @@ class BotService:
                 "reserve_usdt": "0",
                 "realized_pnl_usdt": None,
                 "gross_cycle_pnl_usdt": str(gross_cycle_pnl),
+                "gross_cycle_gains_usdt": str(Decimal(str(pnl_row["gains"] or 0))),
+                "gross_cycle_losses_usdt": str(Decimal(str(pnl_row["losses"] or 0))),
                 "completed_cycles": pnl_row["count"],
                 "pnl_note": "Resultado bruto de ciclos completados, antes de comisiones y saldos residuales.",
             },
