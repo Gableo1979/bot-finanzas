@@ -1,3 +1,5 @@
+mkdir: cannot create directory ‘/data/data/com.termux’: Permission denied
+cp: cannot stat '/data/data/com.termux/files/usr/share/examples/termux/termux.properties': No such file or directory
 from __future__ import annotations
 
 import asyncio
@@ -143,9 +145,9 @@ class BotService:
         return {
             "level": self.risk_level,
             "name": profile["name"],
-            "min_net_profit_percent": str(profile["min_profit"]),
+            "min_net_profit_percent": str(max(Decimal("0"), profile["min_profit"])),
             "max_trade_exposure_percent": str(profile["max_exposure"]),
-            "allows_estimated_loss": profile["min_profit"] < 0,
+            "allows_estimated_loss": False,
         }
 
     def set_risk_level(self, level: int) -> dict[str, Any]:
