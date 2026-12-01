@@ -100,8 +100,8 @@ class MarketScanner:
                     if symbol not in self.settings.allowed_symbols:
                         continue
                     self.books[symbol] = Book(
-                        symbol=symbol, bid=Decimal(item["b"]), ask=Decimal(item["a"]),
-                        bid_qty=Decimal(item["B"]), ask_qty=Decimal(item["A"]), received_at=time.monotonic(),
+                        symbol=symbol, bid=Decimal(item["bidPrice"]), ask=Decimal(item["askPrice"]),
+                        bid_qty=Decimal(item["bidQty"]), ask_qty=Decimal(item["askQty"]), received_at=time.monotonic(),
                     )
             self.connected = True
             self.last_error = None
