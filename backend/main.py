@@ -91,7 +91,10 @@ async def history_csv() -> Response:
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=["created_at", "level", "kind", "detail"])
     writer.writeheader()
-    writer.writerows(reversed(database.recent("events", 200)))
+    writer.writerows(
+        {key: event[key] for key in ("created_at", "level", "kind", "detail")}
+        for event in reversed(database.recent("events", 200))
+    )
     return Response(output.getvalue(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=bot-finanzas-events.csv"})
 
 
