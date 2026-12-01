@@ -274,6 +274,13 @@ class BotService:
 
     def state(self) -> dict[str, Any]:
         rss_kib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        # Completed cycles store the executed starting and ending quote amounts.
+        # This is a gross trading result; Binance commissions are not persisted.
+        pnl_row = self.database.connection.execute(
+            "SELECT COUNT(*) AS count, SUM(CAST(final_amount AS REAL) - CAST(initial_amount AS REAL)) AS pnl "
+            "FROM cycles WHERE state = 'completed' AND final_amount IS NOT NULL"
+        ).fetchone()
+        gross_cycle_pnl = Decimal(str(pnl_row["pnl"] or 0))
         relevant_assets = {"USDT", "BTC", "ETH", "BNB", "SOL", "USDC", "ARS"}
         balance_summary = {asset: balance for asset, balance in self.balances.items() if asset in relevant_assets}
         return {
@@ -291,7 +298,10 @@ class BotService:
                 "authorized_usdt": str(self.authorized_capital_usdt()) if self.authorized_capital_usdt() is not None else None,
                 "available_usdt": self.balances.get("USDT", {}).get("free"),
                 "reserve_usdt": "0",
-                "realized_pnl_usdt": "0",
+                "realized_pnl_usdt": None,
+                "gross_cycle_pnl_usdt": str(gross_cycle_pnl),
+                "completed_cycles": pnl_row["count"],
+                "pnl_note": "Resultado bruto de ciclos completados, antes de comisiones y saldos residuales.",
             },
             "balances": {"asset_count": len(self.balances), "relevant": balance_summary},
             "commission": self.commissions,
