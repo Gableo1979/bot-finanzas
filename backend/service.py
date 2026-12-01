@@ -199,6 +199,14 @@ class BotService:
             raise ValueError("Cantidad inferior al minimo del mercado")
         return quantity
 
+    def _commission_usdt(self, asset: str, quantity: Decimal) -> Decimal:
+        if asset == "USDT":
+            return quantity
+        book = self.scanner.books.get(f"{asset}USDT")
+        if not book or book.bid <= 0 or time.monotonic() - book.received_at > 3:
+            raise RuntimeError(f"No se puede valorar la comisión en {asset}.")
+        return quantity * book.bid
+
     async def execute_cycle(self, opportunity: dict[str, Any]) -> None:
         """Submit a single sequential Testnet cycle; unknown outcomes always require reconciliation."""
         async with self._execution_lock:
@@ -211,6 +219,7 @@ class BotService:
             cycle = ExecutionCycle(route=tuple(opportunity["assets"]), initial_amount=str(amount))
             self.database.cycle(cycle.id, cycle.state, list(cycle.route), str(amount))
             order_issue = None
+            external_commissions_usdt = Decimal("0")
             try:
                 for index, leg in enumerate(opportunity["legs"]):
                     symbol = self.strategy.symbols[leg["symbol"]]
@@ -233,6 +242,25 @@ class BotService:
                         order_issue = f"Orden {index + 1}: {side} {leg['symbol']} {status}; ejecutado: {order.get('executedQty', '?')}; referencia: {client_order_id}"
                         raise RuntimeError(order_issue)
                     amount = Decimal(order["executedQty"] if side == "BUY" else order["cummulativeQuoteQty"])
+                    received_asset = symbol["baseAsset"] if side == "BUY" else symbol["quoteAsset"]
+                    fills = order.get("fills")
+                    if not isinstance(fills, list) or not fills:
+                        raise RuntimeError("Orden confirmada sin detalle de comisiones; requiere conciliacion.")
+                    for fill in fills:
+                        fee = Decimal(str(fill.get("commission", "0")))
+                        fee_asset = fill.get("commissionAsset")
+                        if fee <= 0:
+                            continue
+                        if fee_asset == received_asset:
+                            amount -= fee
+                        else:
+                            external_commissions_usdt += self._commission_usdt(fee_asset, fee)
+                    if amount <= 0:
+                        raise RuntimeError("Comisiones superiores al importe recibido.")
+                    if index == 2:
+                        amount -= external_commissions_usdt
+                        if amount <= 0:
+                            raise RuntimeError("El resultado neto de comisiones no es positivo.")
                     cycle.transition(filled)
                     self.database.cycle(cycle.id, cycle.state, list(cycle.route), cycle.initial_amount, str(amount))
                 self.database.event("INFO", "cycle_completed", cycle.id)
@@ -333,7 +361,7 @@ class BotService:
                 "gross_cycle_gains_usdt": str(experiment["gains"]),
                 "gross_cycle_losses_usdt": str(experiment["losses"]),
                 "completed_cycles": experiment["count"],
-                "pnl_note": "Experimento de 50.000 ARS: resultado bruto de ordenes Testnet desde la fecha de inicio, antes de comisiones.",
+                "pnl_note": "Experimento de 50.000 ARS: importes ejecutados en Testnet con comisiones informadas por Binance; no incluye valor de saldos residuales.",
             },
             "balances": {"asset_count": len(self.balances), "relevant": balance_summary},
             "commission": self.commissions,
