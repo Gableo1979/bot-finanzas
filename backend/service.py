@@ -111,12 +111,20 @@ class BotService:
             try:
                 self.database.touch_lock("trade_executor", self.instance_id)
                 capital = self.authorized_capital_usdt() or Decimal("0")
-                self.opportunities = self.strategy.evaluate(self.scanner.books, capital)
+                exposure = capital * RISK_PROFILES[self.risk_level]["max_exposure"] / Decimal("100")
+                self.opportunities = self.strategy.evaluate(self.scanner.books, exposure)
                 self.last_scan_at = time.monotonic()
                 if self.opportunities:
                     best = self.opportunities[0]
+                    accepted, reason = False, None
+                    for candidate in self.opportunities:
+                        candidate_accepted, candidate_reason = self.risk_decision(candidate)
+                        if candidate_accepted:
+                            best, accepted, reason = candidate, True, None
+                            break
+                        if candidate is best:
+                            reason = candidate_reason
                     route = tuple(best["assets"])
-                    accepted, reason = self.risk_decision(best)
                     if route != self._last_persisted_route:
                         self.database.opportunity(best, "accepted" if accepted else "rejected", reason)
                         self._last_persisted_route = route
@@ -174,14 +182,20 @@ class BotService:
         if opportunity["book_age_ms"] > 3000:
             return False, "stale_quotes"
         profile = RISK_PROFILES[self.risk_level]
-        if opportunity["profit_percent"] < profile["min_profit"]:
-            return False, "net_profit_below_threshold"
         capital = self.authorized_capital_usdt()
         if capital is None:
             return False, "usdt_ars_rate_required"
         exposure = capital * profile["max_exposure"] / Decimal("100")
         if exposure <= 0 or opportunity["liquidity_source_amount"] < exposure:
             return False, "insufficient_liquidity"
+        final_amount, preview_error = self.strategy.preview_execution(opportunity, exposure, self.scanner.books)
+        if final_amount is None:
+            return False, preview_error
+        estimated_percent = (final_amount / exposure - Decimal("1")) * Decimal("100")
+        if estimated_percent <= 0 or estimated_percent < profile["min_profit"]:
+            return False, "net_profit_below_threshold"
+        opportunity["profit_percent"] = estimated_percent
+        opportunity["final_amount"] = final_amount
         return True, None
 
     @staticmethod
