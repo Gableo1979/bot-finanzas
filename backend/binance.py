@@ -77,6 +77,7 @@ class BinanceSpotTestnet:
         try:
             return await self._request("POST", "/v3/order", {
                 "symbol": symbol, "side": "BUY", "type": "MARKET", "quoteOrderQty": format_amount(quote_amount), "newClientOrderId": order_id,
+                "newOrderRespType": "FULL",
             }, signed=True)
         except (httpx.TimeoutException, httpx.NetworkError):
             # Never blindly retry an uncertain submission: query its client id first.
@@ -87,6 +88,7 @@ class BinanceSpotTestnet:
         try:
             return await self._request("POST", "/v3/order", {
                 "symbol": symbol, "side": "SELL", "type": "MARKET", "quantity": format_amount(quantity), "newClientOrderId": order_id,
+                "newOrderRespType": "FULL",
             }, signed=True)
         except (httpx.TimeoutException, httpx.NetworkError):
             return await self.order_status(symbol, client_order_id=order_id)
