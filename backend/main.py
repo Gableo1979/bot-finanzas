@@ -68,7 +68,7 @@ class RiskProfileRequest(BaseModel):
 
 @app.get("/health")
 async def health() -> dict:
-    return {"ok": True, "mode": settings.trading_mode, "live_trading": False, "scanner_connected": service.scanner.connected}
+    return {"ok": True, "mode": settings.trading_mode, "live_trading": False, "scanner_connected": service.scanner.connected, "fresh_books": service.scanner.fresh_book_count()}
 
 
 @app.get("/api/state", dependencies=[Depends(require_admin)])
