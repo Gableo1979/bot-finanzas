@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS bot_state (key TEXT PRIMARY KEY, value TEXT NOT NULL,
 CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, level TEXT NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS opportunities (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, route TEXT NOT NULL, expected_profit_pct TEXT NOT NULL, expected_final TEXT NOT NULL, status TEXT NOT NULL, reason TEXT);
 CREATE TABLE IF NOT EXISTS cycles (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, state TEXT NOT NULL, route TEXT NOT NULL, initial_amount TEXT NOT NULL, final_amount TEXT, error TEXT);
+CREATE INDEX IF NOT EXISTS cycles_experiment_idx ON cycles(created_at, state);
 CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY AUTOINCREMENT, cycle_id TEXT, client_order_id TEXT UNIQUE NOT NULL, exchange_order_id TEXT, symbol TEXT NOT NULL, side TEXT NOT NULL, state TEXT NOT NULL, requested_qty TEXT, executed_qty TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS capital_history (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, capital_usdt TEXT NOT NULL, reserve_usdt TEXT NOT NULL, realized_pnl_usdt TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS bot_commands (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, command TEXT NOT NULL, status TEXT NOT NULL, result TEXT);
