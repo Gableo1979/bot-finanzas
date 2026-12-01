@@ -22,6 +22,7 @@ class MarketScanner:
         self.last_error: str | None = None
         self.last_message_at: float | None = None
         self._task: asyncio.Task | None = None
+        self._snapshot_task: asyncio.Task | None = None
         self._stop = asyncio.Event()
         self._use_rest = False
         self._http: httpx.AsyncClient | None = None
@@ -35,6 +36,7 @@ class MarketScanner:
         streams = "/".join(f"{symbol.lower()}@bookTicker" for symbol in self.settings.allowed_symbols)
         endpoint = self.settings.ws_url[:-3] + "/stream" if self.settings.ws_url.endswith("/ws") else self.settings.ws_url + "/stream"
         self._task = asyncio.create_task(self._run(f"{endpoint}?streams={streams}"), name="market-scanner")
+        self._snapshot_task = asyncio.create_task(self._refresh_snapshots(), name="market-snapshots")
 
     async def stop(self) -> None:
         self._stop.set()
@@ -44,8 +46,50 @@ class MarketScanner:
                 await self._task
             except asyncio.CancelledError:
                 pass
+        if self._snapshot_task:
+            self._snapshot_task.cancel()
+            try:
+                await self._snapshot_task
+            except asyncio.CancelledError:
+                pass
         if self._http:
             await self._http.aclose()
+
+    def fresh_book_count(self) -> int:
+        now = time.monotonic()
+        return sum(1 for book in self.books.values() if now - book.received_at <= 3)
+
+    async def _refresh_snapshots(self) -> None:
+        # bookTicker WebSocket emits on changes only. Refresh quiet markets too so
+        # a three-leg route can be checked against a coherent recent snapshot.
+        while not self._stop.is_set():
+            if not self._use_rest and self._http:
+                try:
+                    requested_at = time.monotonic()
+                    response = await self._http.get(f"{self.settings.base_url}/api/v3/ticker/bookTicker")
+                    response.raise_for_status()
+                    data = response.json()
+                    if not isinstance(data, list):
+                        data = [data]
+                    received_at = time.monotonic()
+                    for item in data:
+                        symbol = item.get("symbol")
+                        if symbol not in self.settings.allowed_symbols:
+                            continue
+                        current = self.books.get(symbol)
+                        if current and current.received_at > requested_at:
+                            continue  # WebSocket delivered a newer quote during this REST call.
+                        self.books[symbol] = Book(
+                            symbol=symbol, bid=Decimal(item["bidPrice"]), ask=Decimal(item["askPrice"]),
+                            bid_qty=Decimal(item["bidQty"]), ask_qty=Decimal(item["askQty"]), received_at=received_at,
+                        )
+                    self.last_message_at = received_at
+                    self.last_error = None
+                except asyncio.CancelledError:
+                    raise
+                except Exception as error:
+                    self.last_error = type(error).__name__
+            await asyncio.sleep(2)
 
     async def _run(self, url: str) -> None:
         backoff = 1
